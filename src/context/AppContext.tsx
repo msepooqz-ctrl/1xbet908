@@ -14,6 +14,7 @@ import {
 } from '../types';
 
 const STORAGE_KEY = 'xbet_demo_state_v1';
+const BALANCE_RESET_VERSION = 1;
 
 const VALID_ROUTES: AppRoute[] = [
   '/',
@@ -30,6 +31,7 @@ const VALID_ROUTES: AppRoute[] = [
 interface PersistedState {
   isAuthenticated: boolean;
   hasAuthGate?: boolean;
+  balanceResetVersion?: number;
   user: UserProfile;
   balance: number;
   favorites: GameArtworkId[];
@@ -68,6 +70,7 @@ export function generateRandomPassword(): string {
 const DEFAULT_STATE: PersistedState = {
   isAuthenticated: false,
   hasAuthGate: true,
+  balanceResetVersion: BALANCE_RESET_VERSION,
   user: {
     id: '1508898773',
     name: 'لاعب',
@@ -109,19 +112,30 @@ function loadInitialState(): PersistedState {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_STATE;
     const parsed = JSON.parse(raw) as Partial<PersistedState>;
+    const needsBalanceReset = (parsed.balanceResetVersion ?? 0) < BALANCE_RESET_VERSION;
     return {
       ...DEFAULT_STATE,
       ...parsed,
       // Ensure existing pre-gate sessions open on the auth screen once without clearing user data
       isAuthenticated: parsed.hasAuthGate ? Boolean(parsed.isAuthenticated) : false,
       hasAuthGate: true,
+      balanceResetVersion: BALANCE_RESET_VERSION,
+      balance: needsBalanceReset ? 0 : (typeof parsed.balance === 'number' ? parsed.balance : 0),
       user: {
         ...DEFAULT_STATE.user,
         ...(parsed.user ?? {})
       },
       favorites: Array.isArray(parsed.favorites) ? parsed.favorites : DEFAULT_STATE.favorites,
-      transactions: Array.isArray(parsed.transactions) ? parsed.transactions : DEFAULT_STATE.transactions,
-      paymentRequests: Array.isArray(parsed.paymentRequests) ? parsed.paymentRequests : [],
+      transactions: needsBalanceReset
+        ? []
+        : Array.isArray(parsed.transactions)
+          ? parsed.transactions
+          : DEFAULT_STATE.transactions,
+      paymentRequests: needsBalanceReset
+        ? []
+        : Array.isArray(parsed.paymentRequests)
+          ? parsed.paymentRequests
+          : [],
       notifications: Array.isArray(parsed.notifications) ? parsed.notifications : DEFAULT_STATE.notifications,
       crashHistory: Array.isArray(parsed.crashHistory) ? parsed.crashHistory : DEFAULT_STATE.crashHistory
     };
