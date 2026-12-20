@@ -1,0 +1,122 @@
+export type AppRoute =
+  | '/'
+  | '/apple'
+  | '/crash'
+  | '/auth'
+  | '/deposit'
+  | '/withdraw'
+  | '/wallet'
+  | '/notifications'
+  | '/settings';
+
+export type GameCategory = 'all' | 'live' | 'slots' | 'arcade' | 'favorites';
+
+export type GameArtworkId =
+  | 'apple'
+  | 'crash'
+  | 'aviator'
+  | 'brave-fire'
+  | 'chicken-classic'
+  | 'chicken-zombies'
+  | 'gear-slot'
+  | 'penalty'
+  | 'halloween-crash'
+  | 'chicken-road'
+  | 'thimbles'
+  | 'under-over-7'
+  | 'plinko'
+  | 'wild-west-gold';
+
+export interface GameItem {
+  id: GameArtworkId;
+  title: string;
+  subtitle?: string;
+  badgeText?: string;
+  badgeHighlight?: string;
+  category: Exclude<GameCategory, 'all' | 'favorites'>;
+  route?: AppRoute;
+  miniGame?: 'dice' | 'thimbles' | 'plinko' | 'slot' | 'penalty' | 'multiplier' | 'road';
+  accentColor: string;
+  maxMultiplier: string;
+  description: string;
+  coverImage: string;
+}
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  middleName?: string;
+  lastName?: string;
+  email: string;
+  currency: string;
+  city: string;
+  avatarId: number;
+  avatarDataUrl?: string;
+  vipLevel: string;
+  password: string;
+  createdAt: string;
+}
+
+export type TransactionType = 'deposit' | 'withdraw' | 'bet' | 'win';
+
+export interface TransactionRecord {
+  id: string;
+  type: TransactionType;
+  title: string;
+  amount: number;
+  status: 'completed' | 'pending' | 'rejected';
+  method?: string;
+  game?: string;
+  createdAt: string;
+}
+
+export type PaymentMethodId = 'vodafone' | 'etisalat' | 'orange' | 'wepay' | 'axis';
+
+export interface PaymentMethod {
+  id: PaymentMethodId;
+  name: string;
+  shortName: string;
+  color: string;
+  bgColor: string;
+  recommended?: boolean;
+  minAmount: number;
+  maxAmount: number;
+  accountHint: string;
+}
+
+export interface PaymentRequest {
+  id: string;
+  kind: 'deposit' | 'withdraw';
+  methodId: PaymentMethodId;
+  methodName: string;
+  amount: number;
+  walletRef: string;
+  status: 'completed' | 'pending';
+  createdAt: string;
+}
+
+export interface NotificationItem {
+  id: string;
+  title: string;
+  body: string;
+  timeLabel: string;
+  dateGroup: string;
+  read: boolean;
+  type: 'welcome' | 'wallet' | 'game' | 'security';
+}
+
+export interface CrashRoundHistory {
+  id: number;
+  crashPoint: number;
+  betAmount?: number;
+  cashedOutAt?: number;
+  profit?: number;
+  timeLabel: string;
+}
+
+export interface ToastItem {
+  id: string;
+  title: string;
+  description?: string;
+  tone: 'success' | 'error' | 'info';
+}
