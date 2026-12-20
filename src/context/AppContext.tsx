@@ -79,25 +79,15 @@ const DEFAULT_STATE: PersistedState = {
     password: 'DemoUser2026',
     createdAt: new Date().toISOString()
   },
-  balance: 1000,
+  balance: 0,
   favorites: ['apple', 'crash'],
-  transactions: [
-    {
-      id: 'tx_welcome_bonus',
-      type: 'deposit',
-      title: 'رصيد ترحيبي افتراضي',
-      amount: 1000,
-      status: 'completed',
-      method: 'مكافأة تجريبية',
-      createdAt: nowTimeArabic()
-    }
-  ],
+  transactions: [],
   paymentRequests: [],
   notifications: [
     {
       id: 'notif_welcome',
       title: 'مرحباً بك في xBet',
-      body: 'تم إنشاء حسابك التجريبي بنجاح مع رصيد افتراضي 1,000 ج.م. استمتع بتجربة الألعاب!',
+      body: 'تم إنشاء حسابك بنجاح برصيد 0 ج.م. قم بإيداع 400 ج.م على الأقل لتبدأ اللعب!',
       timeLabel: nowTimeArabic(),
       dateGroup: 'اليوم',
       read: false,
@@ -459,14 +449,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const registerOneClick = useCallback((currency: string, promoCode?: string) => {
     const newId = generateNumericId();
     const newPassword = generateRandomPassword();
-    const bonus = promoCode && promoCode.trim().length > 0 ? 1500 : 1000;
+    const hasPromo = Boolean(promoCode && promoCode.trim().length > 0);
     const notif: NotificationItem = {
       id: createId('notif'),
       title: 'مرحباً بك في xBet',
-      body:
-        bonus > 1000
-          ? `تم إنشاء حسابك بنجاح وتفعيل البروموكود التجريبي برصيد ${formatEGP(bonus)}!`
-          : `تم إنشاء حسابك بنجاح برصيد افتراضي ${formatEGP(bonus)}. ابدأ اللعب الآن!`,
+      body: hasPromo
+        ? 'تم إنشاء حسابك بنجاح وتفعيل البروموكود. قم بإيداع 400 ج.م على الأقل لتبدأ اللعب!'
+        : 'تم إنشاء حسابك بنجاح برصيد 0 ج.م. قم بإيداع 400 ج.م على الأقل لتبدأ اللعب!',
       timeLabel: nowTimeArabic(),
       dateGroup: 'اليوم',
       read: false,
@@ -477,7 +466,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // Keep unauthenticated until user taps "التالي" on the credentials sheet so AuthPage does not unmount
       isAuthenticated: false,
       hasAuthGate: true,
-      balance: bonus,
+      balance: 0,
       user: {
         id: newId,
         name: 'لاعب',
@@ -489,18 +478,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         password: newPassword,
         createdAt: new Date().toISOString()
       },
-      transactions: [
-        {
-          id: createId('tx'),
-          type: 'deposit',
-          title: bonus > 1000 ? 'رصيد ترحيبي + بروموكود' : 'رصيد ترحيبي افتراضي',
-          amount: bonus,
-          status: 'completed',
-          method: 'مكافأة تجريبية',
-          createdAt: nowTimeArabic()
-        }
-      ],
-      notifications: [notif, ...prev.notifications]
+      transactions: [],
+      paymentRequests: [],
+      notifications: [notif]
     }));
     return { id: newId, password: newPassword };
   }, []);
@@ -520,7 +500,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       isAuthenticated: false,
       hasAuthGate: true,
-      balance: Math.max(prev.balance, 1000),
+      balance: 0,
       user: {
         ...prev.user,
         id: newId,
@@ -529,17 +509,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         password,
         createdAt: new Date().toISOString()
       },
+      transactions: [],
+      paymentRequests: [],
       notifications: [
         {
           id: createId('notif'),
           title: 'مرحباً بك في xBet',
-          body: 'تم تسجيل حسابك التجريبي عبر البريد الإلكتروني بنجاح.',
+          body: 'تم تسجيل حسابك بنجاح برصيد 0 ج.م. قم بإيداع 400 ج.م على الأقل لتبدأ اللعب!',
           timeLabel: nowTimeArabic(),
           dateGroup: 'اليوم',
           read: false,
           type: 'welcome'
-        },
-        ...prev.notifications
+        }
       ]
     }));
     return { id: newId, password };
@@ -572,8 +553,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setState((prev) => ({
       ...prev,
       isAuthenticated: true,
-      hasAuthGate: true,
-      balance: prev.balance > 0 ? prev.balance : 1000
+      hasAuthGate: true
     }));
     pushToast('تم تسجيل الدخول التجريبي بنجاح', undefined, 'success');
     navigate('/');

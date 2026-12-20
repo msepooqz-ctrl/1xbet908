@@ -15,13 +15,13 @@ import { BottomNav } from '../components/BottomNav';
 import { PaymentBadge } from '../components/PaymentBadge';
 import { PlatformFooter } from '../components/PlatformFooter';
 
-const PRESET_AMOUNTS = [350, 700, 1750];
+const PRESET_AMOUNTS = [400, 700, 1750];
 
 export const WithdrawPage: React.FC = () => {
   const { navigate, user, balance, paymentRequests, submitWithdraw, copyText, formatEGP, pushToast } = useApp();
   const [selected, setSelected] = useState<PaymentMethod | null>(null);
   const [sheetLoading, setSheetLoading] = useState(false);
-  const [amount, setAmount] = useState('350');
+  const [amount, setAmount] = useState('400');
   const [walletRef, setWalletRef] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const historyRef = useRef<HTMLElement>(null);
@@ -37,7 +37,7 @@ export const WithdrawPage: React.FC = () => {
 
   const handleOpenMethod = (method: PaymentMethod) => {
     setSelected(method);
-    setAmount('350');
+    setAmount('400');
     setWalletRef('');
     setSheetLoading(true);
     window.setTimeout(() => setSheetLoading(false), 320);

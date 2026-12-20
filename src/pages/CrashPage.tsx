@@ -637,8 +637,12 @@ export const CrashPage: React.FC = () => {
       showNotice('error', 'أدخل قيمة رهان صالحة (1 EGP على الأقل)');
       return;
     }
+    if (balance <= 0) {
+      showNotice('error', 'يجب عمل إيداع أولاً قبل اللعب');
+      return;
+    }
     if (stake > balance) {
-      showNotice('error', 'الرصيد غير كافٍ — يمكنك الإيداع من المحفظة');
+      showNotice('error', 'الرصيد غير كافٍ — قم بالإيداع أولاً');
       return;
     }
 
@@ -711,6 +715,14 @@ export const CrashPage: React.FC = () => {
     }
     if (rounds !== null && (Number.isNaN(rounds) || rounds < 1)) {
       setAutoError('أدخل عدد جولات صحيح');
+      return;
+    }
+    if (balance <= 0) {
+      setAutoError('يجب عمل إيداع أولاً قبل التشغيل التلقائي');
+      return;
+    }
+    if (stake > balance) {
+      setAutoError(`الرصيد غير كافٍ — المتاح ${balance.toFixed(2)} ج.م`);
       return;
     }
 

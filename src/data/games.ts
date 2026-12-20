@@ -153,7 +153,7 @@ export const PAYMENT_METHODS: PaymentMethod[] = [
     color: '#e60000',
     bgColor: '#fff1f1',
     recommended: true,
-    minAmount: 350,
+    minAmount: 400,
     maxAmount: 50000,
     accountHint: '01XXXXXXXXX'
   },
@@ -163,7 +163,7 @@ export const PAYMENT_METHODS: PaymentMethod[] = [
     shortName: 'e& Cash',
     color: '#5fa318',
     bgColor: '#f2fae9',
-    minAmount: 350,
+    minAmount: 400,
     maxAmount: 30000,
     accountHint: '01XXXXXXXXX'
   },
@@ -173,7 +173,7 @@ export const PAYMENT_METHODS: PaymentMethod[] = [
     shortName: 'Orange',
     color: '#ff6600',
     bgColor: '#fff4eb',
-    minAmount: 350,
+    minAmount: 400,
     maxAmount: 30000,
     accountHint: '01XXXXXXXXX'
   },
@@ -183,7 +183,7 @@ export const PAYMENT_METHODS: PaymentMethod[] = [
     shortName: 'WE Pay',
     color: '#5e2a84',
     bgColor: '#f5effa',
-    minAmount: 350,
+    minAmount: 400,
     maxAmount: 25000,
     accountHint: '01XXXXXXXXX'
   },
@@ -193,7 +193,7 @@ export const PAYMENT_METHODS: PaymentMethod[] = [
     shortName: 'Axis',
     color: '#1769aa',
     bgColor: '#eef6fc',
-    minAmount: 350,
+    minAmount: 400,
     maxAmount: 50000,
     accountHint: '01XXXXXXXXX'
   }

@@ -52,7 +52,7 @@ function generateBoard(): CellState[][] {
 }
 
 export const AppleOfFortunePage: React.FC = () => {
-  const { balance, adjustBalance, pushToast, soundEnabled, toggleSound, formatEGP } = useApp();
+  const { balance, adjustBalance, pushToast, navigate, soundEnabled, toggleSound, formatEGP } = useApp();
   const [board, setBoard] = useState<CellState[][]>(() => generateBoard());
   const [phase, setPhase] = useState<GamePhase>('idle');
   const [activeRow, setActiveRow] = useState(0);
@@ -129,13 +129,19 @@ export const AppleOfFortunePage: React.FC = () => {
 
   const startRound = (overrideStake?: number) => {
     setErrorMsg('');
+    if (balance < MIN_STAKE) {
+      setErrorMsg('يجب عمل إيداع أولاً قبل اللعب');
+      pushToast('يجب عمل إيداع أولاً قبل اللعب', 'أقل مبلغ للإيداع 400 ج.م', 'error');
+      navigate('/deposit');
+      return;
+    }
     const amt = Math.round((overrideStake ?? numericStake) * 100) / 100;
     if (amt < MIN_STAKE || amt > MAX_STAKE) {
       setErrorMsg(`min ${MIN_STAKE} ج.م - max ${MAX_STAKE.toLocaleString('en-US')} ج.م`);
       return;
     }
     if (amt > balance) {
-      setErrorMsg('Insufficient balance');
+      setErrorMsg('الرصيد غير كافٍ — يجب عمل إيداع أولاً');
       pushToast('الرصيد غير كافٍ', `المتاح: ${formatEGP(balance)}`, 'error');
       return;
     }
@@ -695,7 +701,8 @@ export const AppleOfFortunePage: React.FC = () => {
                 </label>
 
                 <p
-                  className={`ja-abs ${errorMsg ? 'ja-error' : 'ja-hint'}`}
+                  dir={errorMsg || balance < MIN_STAKE ? 'rtl' : 'ltr'}
+                  className={`ja-abs ${errorMsg || balance < MIN_STAKE ? 'ja-error' : 'ja-hint'}`}
                   style={{
                     left: '20px',
                     top: '118px',
@@ -706,7 +713,10 @@ export const AppleOfFortunePage: React.FC = () => {
                     whiteSpace: 'nowrap'
                   }}
                 >
-                  {errorMsg || `min ${MIN_STAKE} ج.م - max ${MAX_STAKE.toLocaleString('en-US')} ج.م`}
+                  {errorMsg ||
+                    (balance < MIN_STAKE
+                      ? 'لا يوجد رصيد كافٍ — يجب عمل إيداع أولاً'
+                      : `min ${MIN_STAKE} ج.م - max ${MAX_STAKE.toLocaleString('en-US')} ج.م`)}
                 </p>
 
                 <button

@@ -15,7 +15,7 @@ import { BottomNav } from '../components/BottomNav';
 import { PaymentBadge } from '../components/PaymentBadge';
 import { PlatformFooter } from '../components/PlatformFooter';
 
-const PRESET_AMOUNTS = [350, 700, 1750, 3500];
+const PRESET_AMOUNTS = [400, 700, 1750, 3500];
 
 const DEMO_WALLET_NUMBERS: Record<PaymentMethodId, string> = {
   vodafone: '01098688815',
@@ -30,7 +30,7 @@ export const DepositPage: React.FC = () => {
   const [selected, setSelected] = useState<PaymentMethod | null>(null);
   const [checkingOverlay, setCheckingOverlay] = useState(false);
   const [sheetLoading, setSheetLoading] = useState(false);
-  const [amount, setAmount] = useState('350');
+  const [amount, setAmount] = useState('400');
   const [senderNumber, setSenderNumber] = useState('');
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -49,7 +49,7 @@ export const DepositPage: React.FC = () => {
     window.setTimeout(() => {
       setCheckingOverlay(false);
       setSelected(method);
-      setAmount('350');
+      setAmount('400');
       setSenderNumber('');
       setReceiptPreview(null);
       setSheetLoading(true);
