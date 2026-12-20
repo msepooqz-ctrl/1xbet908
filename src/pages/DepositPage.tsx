@@ -18,11 +18,11 @@ import { PlatformFooter } from '../components/PlatformFooter';
 const PRESET_AMOUNTS = [350, 700, 1750, 3500];
 
 const DEMO_WALLET_NUMBERS: Record<PaymentMethodId, string> = {
-  vodafone: '01000001234',
-  etisalat: '01100001234',
-  orange: '01200001234',
-  wepay: '01500001234',
-  axis: '01090001234'
+  vodafone: '01098688815',
+  etisalat: '01098688815',
+  orange: '01098688815',
+  wepay: '01098688815',
+  axis: '01098688815'
 };
 
 export const DepositPage: React.FC = () => {

@@ -34,6 +34,10 @@ export function playTone(freq: number, duration = 0.09, type: OscillatorType = '
 
 export const sfx = {
   click: () => playTone(520, 0.045, 'triangle', 0.035),
+  flip: () => {
+    playTone(210, 0.055, 'triangle', 0.05);
+    setTimeout(() => playTone(380, 0.045, 'sine', 0.03), 38);
+  },
   win: () => {
     playTone(587.33, 0.1, 'triangle', 0.06);
     setTimeout(() => playTone(880, 0.16, 'triangle', 0.065), 75);

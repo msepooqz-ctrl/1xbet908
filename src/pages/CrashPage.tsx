@@ -193,9 +193,13 @@ export const CrashPage: React.FC = () => {
   const [autoOnLossDraft, setAutoOnLossDraft] = useState<'continue' | 'stop'>('continue');
   const [autoError, setAutoError] = useState('');
 
+  const [upcomingCrashPoint, setUpcomingCrashPoint] = useState<number>(() =>
+    generateCrashPoint()
+  );
+
   const phaseRef = useRef<CrashGamePhase>('waiting');
   const phaseStartRef = useRef<number>(waitStartTime);
-  const crashPointRef = useRef<number>(generateCrashPoint());
+  const crashPointRef = useRef<number>(upcomingCrashPoint);
   const slotsRef = useRef<BetSlotsTuple>(slots);
   const balanceRef = useRef<number>(balance);
   const toastCounterRef = useRef<number>(1);
@@ -524,7 +528,9 @@ export const CrashPage: React.FC = () => {
       } else if (currPhase === 'crashed') {
         if (elapsed >= CRASH_PAUSE_MS) {
           promoteSlotsForNextRound();
-          crashPointRef.current = generateCrashPoint();
+          const nextCrash = generateCrashPoint();
+          crashPointRef.current = nextCrash;
+          setUpcomingCrashPoint(nextCrash);
           phaseStartRef.current = now;
           phaseRef.current = 'waiting';
           setWaitStartTime(now);
@@ -870,6 +876,7 @@ export const CrashPage: React.FC = () => {
                 flightCrashedSec={flightCrashedSec}
                 flightGrowthK={FLIGHT_GROWTH_K}
                 maxCrashPoint={MAX_CRASH_POINT}
+                upcomingCrashPoint={upcomingCrashPoint}
                 resultBanner={resultBanner}
                 betNotice={betNotice}
               />

@@ -30,6 +30,8 @@ interface CellState {
   revealed: boolean;
   isBad: boolean;
   picked: boolean;
+  revealDelay?: number;
+  useActiveCover?: boolean;
 }
 
 function generateBoard(): CellState[][] {
@@ -62,10 +64,31 @@ export const AppleOfFortunePage: React.FC = () => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [lastResultPayout, setLastResultPayout] = useState(0);
+  const [isRevealing, setIsRevealing] = useState(false);
 
   const sceneRef = useRef<HTMLDivElement | null>(null);
+  const timeoutsRef = useRef<number[]>([]);
   const [stageScale, setStageScale] = useState(0.35122);
   const [stageOffsetY, setStageOffsetY] = useState(-52.6829);
+
+  const clearScheduled = () => {
+    timeoutsRef.current.forEach((id) => window.clearTimeout(id));
+    timeoutsRef.current = [];
+  };
+
+  const schedule = (fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      timeoutsRef.current = timeoutsRef.current.filter((t) => t !== id);
+      fn();
+    }, ms);
+    timeoutsRef.current.push(id);
+  };
+
+  useEffect(() => {
+    return () => {
+      clearScheduled();
+    };
+  }, []);
 
   useEffect(() => {
     const el = sceneRef.current;
@@ -117,6 +140,7 @@ export const AppleOfFortunePage: React.FC = () => {
       return;
     }
 
+    clearScheduled();
     if (soundEnabled) sfx.click();
     adjustBalance(-amt, {
       type: 'bet',
@@ -129,78 +153,159 @@ export const AppleOfFortunePage: React.FC = () => {
     setCurrentStake(amt);
     setActiveRow(0);
     setLastResultPayout(0);
+    setIsRevealing(false);
     setPhase('playing');
   };
 
   const handleCellPick = (rowIdx: number, colIdx: number) => {
-    if (phase !== 'playing' || rowIdx !== activeRow) return;
+    if (phase !== 'playing' || isRevealing || rowIdx !== activeRow) return;
     const cell = board[rowIdx][colIdx];
     if (cell.revealed) return;
 
-    const updated = board.map((r, rI) =>
-      r.map((c, cI) => {
-        if (rI === rowIdx) {
-          return {
-            ...c,
-            revealed: cI === colIdx ? true : c.revealed,
-            picked: cI === colIdx
-          };
-        }
-        return c;
-      })
+    setIsRevealing(true);
+    if (soundEnabled) sfx.flip();
+
+    // Step 1: Flip the picked disc immediately from its active mushroom cover
+    setBoard((prev) =>
+      prev.map((r, rI) =>
+        rI === rowIdx
+          ? r.map((c, cI) =>
+              cI === colIdx
+                ? { ...c, revealed: true, picked: true, revealDelay: 0, useActiveCover: true }
+                : { ...c, useActiveCover: true }
+            )
+          : r
+      )
     );
 
     if (cell.isBad) {
-      const revealedAll = updated.map((r) => r.map((c) => ({ ...c, revealed: true })));
-      setBoard(revealedAll);
-      setPhase('lost');
-      setLastResultPayout(0);
-      if (soundEnabled) sfx.lose();
+      schedule(() => {
+        if (soundEnabled) sfx.lose();
+      }, 150);
+
+      // Step 2: Reveal remaining cells cleanly with stagger after the hit lands
+      schedule(() => {
+        setBoard((prev) =>
+          prev.map((r, rI) =>
+            r.map((c, cI) =>
+              c.revealed
+                ? c
+                : {
+                    ...c,
+                    revealed: true,
+                    revealDelay: rI === rowIdx ? cI * 45 : Math.min(220, Math.abs(rI - rowIdx) * 35 + cI * 25)
+                  }
+            )
+          )
+        );
+      }, 320);
+
+      schedule(() => {
+        setPhase('lost');
+        setLastResultPayout(0);
+        setIsRevealing(false);
+      }, 660);
       return;
     }
 
     const nextRow = rowIdx + 1;
     if (nextRow >= ROWS) {
       const payout = Number((currentStake * APPLE_MULTIPLIERS[ROWS - 1]).toFixed(2));
-      const revealedAll = updated.map((r) => r.map((c) => ({ ...c, revealed: true })));
-      setBoard(revealedAll);
+      schedule(() => {
+        if (soundEnabled) sfx.jackpot();
+      }, 170);
+
+      schedule(() => {
+        setBoard((prev) =>
+          prev.map((r, rI) =>
+            r.map((c, cI) =>
+              c.revealed
+                ? c
+                : {
+                    ...c,
+                    revealed: true,
+                    revealDelay: rI === rowIdx ? cI * 45 : Math.min(200, Math.abs(rI - rowIdx) * 30 + cI * 20)
+                  }
+            )
+          )
+        );
+      }, 340);
+
+      schedule(() => {
+        setActiveRow(nextRow);
+        setPhase('won');
+        setLastResultPayout(payout);
+        setIsRevealing(false);
+        adjustBalance(payout, {
+          type: 'win',
+          title: `فوز Apple Of Fortune (x${APPLE_MULTIPLIERS[ROWS - 1]})`,
+          amount: payout,
+          status: 'completed',
+          game: 'Apple Of Fortune'
+        });
+        pushToast('فوز أسطوري!', `+${formatEGP(payout)}`, 'success');
+      }, 820);
+      return;
+    }
+
+    schedule(() => {
+      if (soundEnabled) sfx.win();
+    }, 170);
+
+    // Step 2: Gently flip open the other 4 discs in this row so player sees the whole row
+    schedule(() => {
+      setBoard((prev) =>
+        prev.map((r, rI) =>
+          rI === rowIdx
+            ? r.map((c, cI) =>
+                c.revealed ? c : { ...c, revealed: true, revealDelay: cI * 45, useActiveCover: true }
+              )
+            : r
+        )
+      );
+    }, 340);
+
+    // Step 3: Glide smoothly to the next row after the reveal settles
+    schedule(() => {
       setActiveRow(nextRow);
+      setIsRevealing(false);
+    }, 760);
+  };
+
+  const handleCashout = () => {
+    if (phase !== 'playing' || isRevealing || activeRow === 0) return;
+    setIsRevealing(true);
+    const mult = APPLE_MULTIPLIERS[activeRow - 1];
+    const payout = Number((currentStake * mult).toFixed(2));
+    if (soundEnabled) sfx.cashout();
+
+    setBoard((prev) =>
+      prev.map((r, rI) =>
+        r.map((c, cI) =>
+          c.revealed
+            ? c
+            : {
+                ...c,
+                revealed: true,
+                revealDelay: Math.min(240, Math.abs(rI - activeRow) * 32 + cI * 28)
+              }
+        )
+      )
+    );
+
+    schedule(() => {
       setPhase('won');
       setLastResultPayout(payout);
+      setIsRevealing(false);
       adjustBalance(payout, {
         type: 'win',
-        title: `فوز Apple Of Fortune (x${APPLE_MULTIPLIERS[ROWS - 1]})`,
+        title: `سحب Apple Of Fortune (x${mult})`,
         amount: payout,
         status: 'completed',
         game: 'Apple Of Fortune'
       });
-      if (soundEnabled) sfx.jackpot();
-      pushToast('فوز أسطوري!', `+${formatEGP(payout)}`, 'success');
-      return;
-    }
-
-    setBoard(updated);
-    setActiveRow(nextRow);
-    if (soundEnabled) sfx.win();
-  };
-
-  const handleCashout = () => {
-    if (phase !== 'playing' || activeRow === 0) return;
-    const mult = APPLE_MULTIPLIERS[activeRow - 1];
-    const payout = Number((currentStake * mult).toFixed(2));
-    const revealedAll = board.map((r) => r.map((c) => ({ ...c, revealed: true })));
-    setBoard(revealedAll);
-    setPhase('won');
-    setLastResultPayout(payout);
-    adjustBalance(payout, {
-      type: 'win',
-      title: `سحب Apple Of Fortune (x${mult})`,
-      amount: payout,
-      status: 'completed',
-      game: 'Apple Of Fortune'
-    });
-    if (soundEnabled) sfx.cashout();
-    pushToast('تم سحب الأرباح الافتراضية', `+${formatEGP(payout)}`, 'success');
+      pushToast('تم سحب الأرباح الافتراضية', `+${formatEGP(payout)}`, 'success');
+    }, 480);
   };
 
   const applyStakePreset = (mode: 'min' | 'double' | 'half' | 'max') => {
@@ -344,17 +449,17 @@ export const AppleOfFortunePage: React.FC = () => {
 
                     {rowCells.map((cell, colIdx) => {
                       const cellLeft = BOARD_LEFT + colIdx * CELL_STEP;
-                      const disabled = phase !== 'playing' || rowIdx !== activeRow || cell.revealed;
-                      const showActiveCover = isActiveRow || isIdleFirstRow;
-                      const imgOpacity = cell.revealed
-                        ? cell.picked
-                          ? 1
-                          : 0.72
-                        : showActiveCover || (phase === 'idle' && rowIdx < 3)
-                          ? 1
-                          : isFutureFaded
-                            ? 0.55
-                            : 1;
+                      const disabled = phase !== 'playing' || isRevealing || rowIdx !== activeRow || cell.revealed;
+                      const showActiveCover = isActiveRow || isIdleFirstRow || Boolean(cell.useActiveCover);
+                      const isPickedGood = cell.revealed && cell.picked && !cell.isBad;
+                      const isPickedBad = cell.revealed && cell.picked && cell.isBad;
+                      const isDimRevealed = cell.revealed && !cell.picked;
+                      const frontOpacity = showActiveCover || (phase === 'idle' && rowIdx < 3)
+                        ? 1
+                        : isFutureFaded
+                          ? 0.56
+                          : 1;
+                      const isRowLive = isActiveRow && !isRevealing && !cell.revealed;
 
                       return (
                         <button
@@ -363,35 +468,66 @@ export const AppleOfFortunePage: React.FC = () => {
                           disabled={disabled}
                           onClick={() => handleCellPick(rowIdx, colIdx)}
                           aria-label={`Row ${rowIdx + 1} cell ${colIdx + 1}`}
-                          className="ja-press ja-abs ja-cell"
+                          className={`ja-abs ja-cell ${isPickedGood ? 'ja-picked-good-wrap' : ''} ${isPickedBad ? 'ja-picked-bad-wrap' : ''}`}
                           style={{
                             top: '0px',
                             left: `${cellLeft}px`,
                             width: `${CELL_SIZE}px`,
                             height: `${CELL_SIZE}px`,
-                            cursor: disabled ? 'default' : 'pointer'
+                            cursor: disabled ? 'default' : 'pointer',
+                            zIndex: cell.picked ? 6 : isRowLive ? 3 : 1
                           }}
                         >
-                          {cell.revealed ? (
-                            <img
-                              alt={cell.isBad ? 'Bitten apple core' : 'Fresh red apple'}
-                              draggable={false}
-                              loading="eager"
-                              decoding="sync"
-                              src={cell.isBad ? ROTTEN_APPLE_IMG : GOOD_APPLE_IMG}
-                              className={cell.picked ? 'animate-apple-pop' : ''}
-                              style={{ opacity: imgOpacity }}
-                            />
-                          ) : (
-                            <img
-                              alt=""
-                              draggable={false}
-                              loading="eager"
-                              decoding="sync"
-                              src={showActiveCover ? MUSHROOM_IMG : WOOD_IMG}
-                              style={{ opacity: imgOpacity }}
-                            />
+                          {isPickedGood && (
+                            <>
+                              <span className="ja-halo-good" aria-hidden="true" />
+                              <span className="ja-sparkles" aria-hidden="true">
+                                <i /><i /><i /><i /><i /><i />
+                              </span>
+                            </>
                           )}
+                          {isPickedBad && <span className="ja-halo-bad" aria-hidden="true" />}
+
+                          <div
+                            className={`ja-cell-inner ${
+                              cell.revealed ? (isDimRevealed ? 'is-flipped-dim' : 'is-flipped') : ''
+                            }`}
+                            style={{
+                              transitionDelay: cell.revealDelay ? `${cell.revealDelay}ms` : '0ms'
+                            }}
+                          >
+                            {/* Front face: wooden or active mushroom cover */}
+                            <div className="ja-cell-face ja-cell-front">
+                              <img
+                                alt=""
+                                draggable={false}
+                                loading="eager"
+                                decoding="sync"
+                                src={showActiveCover ? MUSHROOM_IMG : WOOD_IMG}
+                                className={isRowLive ? 'ja-active-disc' : 'ja-disc-shadow'}
+                                style={{ opacity: frontOpacity }}
+                              />
+                            </div>
+
+                            {/* Back face: exact good/bitten apple sprite */}
+                            <div className="ja-cell-face ja-cell-back">
+                              <img
+                                alt={cell.isBad ? 'Bitten apple core' : 'Fresh red apple'}
+                                draggable={false}
+                                loading="eager"
+                                decoding="sync"
+                                src={cell.isBad ? ROTTEN_APPLE_IMG : GOOD_APPLE_IMG}
+                                className={
+                                  isDimRevealed
+                                    ? 'ja-apple-dim'
+                                    : cell.isBad
+                                      ? 'ja-apple-bad'
+                                      : 'ja-apple-good'
+                                }
+                              />
+                              {isPickedGood && <span className="ja-gloss-sweep" aria-hidden="true" />}
+                            </div>
+                          </div>
                         </button>
                       );
                     })}
@@ -466,6 +602,8 @@ export const AppleOfFortunePage: React.FC = () => {
                 type="button"
                 dir="rtl"
                 onClick={() => {
+                  clearScheduled();
+                  setIsRevealing(false);
                   setPhase('idle');
                   setBoard(generateBoard());
                   setActiveRow(0);
@@ -684,6 +822,7 @@ export const AppleOfFortunePage: React.FC = () => {
                   <button
                     type="button"
                     dir="rtl"
+                    disabled={isRevealing}
                     onClick={handleCashout}
                     className="ja-press ja-abs ja-btn ja-btn-shadow cursor-pointer flex items-center justify-center"
                     style={{

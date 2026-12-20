@@ -26,6 +26,7 @@ interface CrashSceneProps {
   flightCrashedSec: number;
   flightGrowthK: number;
   maxCrashPoint: number;
+  upcomingCrashPoint?: number;
   resultBanner: CrashResultBanner | null;
   betNotice?: CrashNoticeToast | null;
 }
@@ -159,6 +160,7 @@ export function CrashScene({
   flightCrashedSec,
   flightGrowthK,
   maxCrashPoint,
+  upcomingCrashPoint,
   resultBanner,
   betNotice = null,
 }: CrashSceneProps) {
@@ -510,6 +512,25 @@ export function CrashScene({
               </g>
             </svg>
             <strong>{countdownSeconds}</strong>
+            {upcomingCrashPoint !== undefined && (
+              <div
+                className="crash-preview-badge"
+                aria-label={`نقطة الانفجار القادمة ${upcomingCrashPoint.toFixed(2)}x`}
+              >
+                <span className="crash-preview-label">الانفجار</span>
+                <span
+                  className={`crash-preview-val ${
+                    upcomingCrashPoint < 1.5
+                      ? 'is-low'
+                      : upcomingCrashPoint < 3
+                        ? 'is-mid'
+                        : 'is-high'
+                  }`}
+                >
+                  {upcomingCrashPoint.toFixed(2)}x
+                </span>
+              </div>
+            )}
           </div>
         )}
 
