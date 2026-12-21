@@ -53,11 +53,12 @@ export interface UserProfile {
   avatarId: number;
   avatarDataUrl?: string;
   vipLevel: string;
-  password: string;
+  password?: string;
+  status?: 'active' | 'banned';
   createdAt: string;
 }
 
-export type TransactionType = 'deposit' | 'withdraw' | 'bet' | 'win';
+export type TransactionType = 'deposit' | 'withdraw' | 'bet' | 'win' | 'admin';
 
 export interface TransactionRecord {
   id: string;
@@ -67,6 +68,7 @@ export interface TransactionRecord {
   status: 'completed' | 'pending' | 'rejected';
   method?: string;
   game?: string;
+  isCredit?: boolean;
   createdAt: string;
 }
 
@@ -91,8 +93,17 @@ export interface PaymentRequest {
   methodName: string;
   amount: number;
   walletRef: string;
-  status: 'completed' | 'pending';
+  status: 'completed' | 'pending' | 'rejected';
+  adminNote?: string;
   createdAt: string;
+}
+
+export interface PlatformSettings {
+  walletNumbers: Record<PaymentMethodId, string>;
+  minDeposit: number;
+  minWithdraw: number;
+  maintenanceMode: boolean;
+  announcementText: string;
 }
 
 export interface NotificationItem {

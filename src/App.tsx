@@ -14,7 +14,7 @@ import { NotificationsPage } from './pages/NotificationsPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 const AppRouter: React.FC = () => {
-  const { route, isAuthenticated } = useApp();
+  const { route, isAuthenticated, settings } = useApp();
   const [bootPhase, setBootPhase] = useState<'verifying' | 'loading' | 'done'>('verifying');
   const [gameLoading, setGameLoading] = useState(false);
   const prevRouteRef = useRef(route);
@@ -90,6 +90,22 @@ const AppRouter: React.FC = () => {
 
   return (
     <>
+      {settings.maintenanceMode && (
+        <div
+          dir="rtl"
+          className="bg-amber-500 px-3 py-2 text-center text-xs font-bold text-slate-950"
+        >
+          المنصة في وضع الصيانة المؤقت حالياً — اللعب متوقف حتى إشعار آخر
+        </div>
+      )}
+      {!settings.maintenanceMode && settings.announcementText && (
+        <div
+          dir="rtl"
+          className="bg-primary px-3 py-1.5 text-center text-xs font-bold text-primary-foreground"
+        >
+          {settings.announcementText}
+        </div>
+      )}
       {renderPage()}
       <MiniGameModal />
       <ToastHost />

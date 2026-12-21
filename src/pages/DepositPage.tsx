@@ -4,44 +4,53 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Hourglass,
   Plus,
   RotateCw,
-  X
+  X,
+  XCircle
 } from 'lucide-react';
 import { PAYMENT_METHODS } from '../data/games';
 import { useApp } from '../context/AppContext';
-import { PaymentMethod, PaymentMethodId } from '../types';
+import { PaymentMethod } from '../types';
 import { BottomNav } from '../components/BottomNav';
 import { PaymentBadge } from '../components/PaymentBadge';
 import { PlatformFooter } from '../components/PlatformFooter';
 
-const PRESET_AMOUNTS = [400, 700, 1750, 3500];
-
-const DEMO_WALLET_NUMBERS: Record<PaymentMethodId, string> = {
-  vodafone: '01098688815',
-  etisalat: '01098688815',
-  orange: '01098688815',
-  wepay: '01098688815',
-  axis: '01098688815'
-};
-
 export const DepositPage: React.FC = () => {
-  const { navigate, user, paymentRequests, submitDeposit, copyText, formatEGP, pushToast } = useApp();
+  const {
+    navigate,
+    user,
+    paymentRequests,
+    settings,
+    refreshAccount,
+    submitDeposit,
+    copyText,
+    formatEGP,
+    pushToast
+  } = useApp();
   const [selected, setSelected] = useState<PaymentMethod | null>(null);
   const [checkingOverlay, setCheckingOverlay] = useState(false);
   const [sheetLoading, setSheetLoading] = useState(false);
-  const [amount, setAmount] = useState('400');
+  const [submitting, setSubmitting] = useState(false);
+  const minDeposit = Math.max(10, settings.minDeposit || 400);
+  const [amount, setAmount] = useState(String(minDeposit));
   const [senderNumber, setSenderNumber] = useState('');
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [createdNotice, setCreatedNotice] = useState<{ amount: number; methodName: string } | null>(null);
   const receiptInputRef = useRef<HTMLInputElement>(null);
 
+  const presetAmounts = [minDeposit, 700, 1750, 3500].filter(
+    (v, i, arr) => v >= minDeposit && arr.indexOf(v) === i
+  );
   const depositHistory = paymentRequests.filter((r) => r.kind === 'deposit');
 
-  const handleRefresh = () => {
+  const handleRefresh = async () => {
     setRefreshing(true);
+    await refreshAccount();
     pushToast('تم تحديث البيانات', undefined, 'info');
-    window.setTimeout(() => setRefreshing(false), 550);
+    window.setTimeout(() => setRefreshing(false), 450);
   };
 
   const handleOpenMethod = (method: PaymentMethod) => {
@@ -49,19 +58,23 @@ export const DepositPage: React.FC = () => {
     window.setTimeout(() => {
       setCheckingOverlay(false);
       setSelected(method);
-      setAmount('400');
+      setAmount(String(minDeposit));
       setSenderNumber('');
       setReceiptPreview(null);
       setSheetLoading(true);
-      window.setTimeout(() => setSheetLoading(false), 320);
-    }, 340);
+      window.setTimeout(() => setSheetLoading(false), 260);
+    }, 260);
   };
 
   const handleReceiptChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      pushToast('حجم الملف يتجاوز 5 ميغا بايت', undefined, 'error');
+    if (!/^image\/(png|jpeg|jpg|webp)$/.test(file.type)) {
+      pushToast('اختر صورة بصيغة JPG أو PNG أو WEBP', undefined, 'error');
+      return;
+    }
+    if (file.size > 1.8 * 1024 * 1024) {
+      pushToast('حجم الصورة كبير، الحد الأقصى 1.8 ميغا بايت', undefined, 'error');
       return;
     }
     const reader = new FileReader();
@@ -74,27 +87,41 @@ export const DepositPage: React.FC = () => {
     e.target.value = '';
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selected) return;
+    if (!selected || submitting) return;
     const num = parseFloat(amount);
-    if (!Number.isFinite(num) || num < selected.minAmount || num > selected.maxAmount) {
+    if (!Number.isFinite(num) || num < minDeposit || num > selected.maxAmount) {
       pushToast(
-        `المبلغ يجب أن يكون بين ${selected.minAmount} و ${selected.maxAmount.toLocaleString('en-US')} ج.م`,
+        `المبلغ يجب أن يكون بين ${minDeposit} و ${selected.maxAmount.toLocaleString('en-US')} ج.م`,
         undefined,
         'error'
       );
       return;
     }
-    submitDeposit(selected.id, selected.name, num, senderNumber.trim() || 'حساب تجريبي');
-    setSelected(null);
-    setSenderNumber('');
-    setReceiptPreview(null);
+    setSubmitting(true);
+    const ok = await submitDeposit(
+      selected.id,
+      selected.name,
+      num,
+      senderNumber.trim() || 'غير محدد',
+      receiptPreview || undefined
+    );
+    setSubmitting(false);
+    if (ok) {
+      setCreatedNotice({ amount: num, methodName: selected.name });
+      setSelected(null);
+      setSenderNumber('');
+      setReceiptPreview(null);
+    }
   };
+
+  const activeWalletNumber = selected
+    ? settings.walletNumbers[selected.id] || '01098688815'
+    : '01098688815';
 
   return (
     <div className="min-h-screen bg-card pb-24" dir="rtl">
-      {/* Exact minimal top header matching video 00:31-00:32 */}
       <header className="sticky top-0 z-40 border-b border-border bg-card">
         <div className="mx-auto grid h-14 max-w-3xl grid-cols-[auto_minmax(0,1fr)_auto] items-center px-2">
           <button
@@ -143,7 +170,6 @@ export const DepositPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Exact gray band payment grid */}
         <section className="mt-4 bg-border px-3 pb-4 pt-3 md:px-4">
           <p className="mb-3 text-center text-sm text-muted-foreground">موصى به</p>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -177,31 +203,61 @@ export const DepositPage: React.FC = () => {
                 </div>
               ) : (
                 <div className="divide-y divide-border/70">
-                  {depositHistory.map((item) => (
-                    <div key={item.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <PaymentBadge id={item.methodId} size="sm" />
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-bold text-foreground">
-                            {item.methodName}
+                  {depositHistory.map((item) => {
+                    const isCompleted = item.status === 'completed';
+                    const isRejected = item.status === 'rejected';
+                    return (
+                      <div key={item.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <PaymentBadge id={item.methodId} size="sm" />
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-bold text-foreground">
+                              {item.methodName}
+                            </div>
+                            <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                              <Clock className="h-3 w-3" />
+                              <span>{item.createdAt}</span>
+                            </div>
+                            {item.adminNote && (
+                              <div className="mt-0.5 truncate text-[10px] font-semibold text-muted-foreground">
+                                {item.adminNote}
+                              </div>
+                            )}
                           </div>
-                          <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                            <Clock className="h-3 w-3" />
-                            <span>{item.createdAt}</span>
+                        </div>
+                        <div className="shrink-0 text-end">
+                          <div
+                            className={`text-sm font-black tabular-nums ${
+                              isRejected
+                                ? 'text-destructive line-through opacity-75'
+                                : isCompleted
+                                  ? 'text-success'
+                                  : 'text-foreground'
+                            }`}
+                            dir="ltr"
+                          >
+                            +{formatEGP(item.amount)}
                           </div>
+                          {isCompleted ? (
+                            <div className="flex items-center justify-end gap-0.5 text-[10px] font-bold text-success">
+                              <CheckCircle2 className="h-3 w-3" />
+                              <span>مقبول</span>
+                            </div>
+                          ) : isRejected ? (
+                            <div className="flex items-center justify-end gap-0.5 text-[10px] font-bold text-destructive">
+                              <XCircle className="h-3 w-3" />
+                              <span>مرفوض</span>
+                            </div>
+                          ) : (
+                            <div className="flex items-center justify-end gap-0.5 text-[10px] font-bold text-amber-600">
+                              <Hourglass className="h-3 w-3" />
+                              <span>قيد المراجعة</span>
+                            </div>
+                          )}
                         </div>
                       </div>
-                      <div className="shrink-0 text-end">
-                        <div className="text-sm font-black tabular-nums text-success" dir="ltr">
-                          +{formatEGP(item.amount)}
-                        </div>
-                        <div className="flex items-center justify-end gap-0.5 text-[10px] font-bold text-success">
-                          <CheckCircle2 className="h-3 w-3" />
-                          <span>مكتمل</span>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -211,7 +267,6 @@ export const DepositPage: React.FC = () => {
         </div>
       </main>
 
-      {/* Pre-check spinner overlay matching video 00:33 */}
       {checkingOverlay && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-[1px]">
           <div className="flex items-center gap-2.5 rounded-xl bg-white px-5 py-3 shadow-xl">
@@ -221,7 +276,6 @@ export const DepositPage: React.FC = () => {
         </div>
       )}
 
-      {/* Exact Deposit Modal Sheet matching video 00:34-00:39 */}
       {selected && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3"
@@ -241,7 +295,6 @@ export const DepositPage: React.FC = () => {
               <X className="h-4 w-4" />
             </button>
 
-            {/* Centered provider logo */}
             <div className="mx-auto mb-3 flex h-[62px] w-36 items-center justify-center px-3 py-1">
               <PaymentBadge id={selected.id} variant="wide" />
             </div>
@@ -261,22 +314,20 @@ export const DepositPage: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-3">
-                {/* Blue instructions banner */}
                 <div className="rounded-xl border border-primary/25 bg-primary/10 px-3 py-2.5 text-center text-[11px] font-bold leading-relaxed text-primary">
-                  قم بتحويل الأموال في غضون 10 دقيقة قبل إنشاء طلب باستخدام تفاصيل الدفع المقدمة أدناه.
+                  قم بتحويل الأموال في غضون 10 دقيقة ثم أرسل الطلب ليتم مراجعته وإضافة الرصيد تلقائياً عند القبول.
                 </div>
 
-                {/* Demo provider wallet number + green copy icon */}
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="font-bold text-foreground">رقم {selected.name}</span>
                   <div className="flex items-center gap-1.5">
                     <span className="font-extrabold tabular-nums text-foreground" dir="ltr">
-                      {DEMO_WALLET_NUMBERS[selected.id]}
+                      {activeWalletNumber}
                     </span>
                     <button
                       type="button"
                       aria-label="نسخ الرقم"
-                      onClick={() => copyText(DEMO_WALLET_NUMBERS[selected.id], 'نسخ الرقم')}
+                      onClick={() => copyText(activeWalletNumber, 'نسخ الرقم')}
                       className="flex h-7 w-7 cursor-pointer items-center justify-center text-success hover:opacity-80"
                     >
                       <Copy className="h-4 w-4" />
@@ -284,22 +335,21 @@ export const DepositPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Amount field + 4 presets */}
                 <div>
                   <label className="mb-1 block text-xs font-bold text-foreground">
-                    المبلغ (الحد الأدنى {selected.minAmount} ج.م)
+                    المبلغ (الحد الأدنى {minDeposit} ج.م)
                   </label>
                   <input
                     type="number"
                     required
-                    min={selected.minAmount}
+                    min={minDeposit}
                     max={selected.maxAmount}
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                     className="h-10 w-full rounded-md border border-primary/60 bg-white px-3 text-right text-sm font-bold tabular-nums text-foreground outline-none focus:border-primary"
                   />
                   <div className="mt-2 grid grid-cols-4 gap-1.5">
-                    {PRESET_AMOUNTS.map((p) => {
+                    {presetAmounts.map((p) => {
                       const active = Number(amount) === p;
                       return (
                         <button
@@ -319,7 +369,6 @@ export const DepositPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Sender wallet number with 0/11 counter */}
                 <div>
                   <label className="mb-1 block text-xs font-bold text-foreground">
                     اكتب رقمك الذي ارسلت منه:
@@ -339,7 +388,6 @@ export const DepositPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Screenshot upload box */}
                 <div>
                   <p className="mb-1.5 text-[11px] font-bold leading-snug text-foreground">
                     من فضلك قم بتحميل السكرين شوت لعملية التحويل الناجحة:
@@ -347,7 +395,7 @@ export const DepositPage: React.FC = () => {
                   <input
                     ref={receiptInputRef}
                     type="file"
-                    accept=".jpg,.jpeg,.png"
+                    accept=".jpg,.jpeg,.png,.webp"
                     className="hidden"
                     onChange={handleReceiptChange}
                   />
@@ -369,20 +417,55 @@ export const DepositPage: React.FC = () => {
                       )}
                     </button>
                     <p className="text-[10px] leading-relaxed text-muted-foreground">
-                      (.jpg, .jpeg, .png — الحجم الأقصى للملف هو 5 ميغا بايت)
+                      (.jpg, .jpeg, .png, .webp — الحد الأقصى 1.8 ميغا بايت)
                     </p>
                   </div>
                 </div>
 
                 <button
                   type="submit"
-                  className="h-11 w-full cursor-pointer rounded-md bg-success text-sm font-extrabold text-success-foreground shadow-sm hover:opacity-95"
+                  disabled={submitting}
+                  className="h-11 w-full cursor-pointer rounded-md bg-success text-sm font-extrabold text-success-foreground shadow-sm hover:opacity-95 disabled:opacity-60"
                 >
-                  التأكيد
+                  {submitting ? 'جاري الإرسال...' : 'التأكيد'}
                 </button>
               </div>
             )}
           </form>
+        </div>
+      )}
+
+      {createdNotice && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+          onClick={() => setCreatedNotice(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            className="payment-dialog-in w-full max-w-[330px] rounded-2xl bg-white p-5 text-center shadow-2xl"
+          >
+            <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-600">
+              <Hourglass className="h-7 w-7" />
+            </div>
+            <h3 className="text-lg font-extrabold text-foreground">تم إنشاء طلب الإيداع</h3>
+            <p className="mt-2 text-xs font-bold leading-relaxed text-muted-foreground">
+              تم تسجيل طلب إيداع بقيمة{' '}
+              <b className="tabular-nums text-foreground">{formatEGP(createdNotice.amount)}</b>{' '}
+              عبر <b className="text-foreground">{createdNotice.methodName}</b>.
+            </p>
+            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[11px] font-bold leading-relaxed text-amber-800">
+              لن يُضاف المبلغ إلى رصيدك إلا بعد مراجعته والموافقة عليه من الإدارة. سيصلك إشعار فوري عند القبول أو الرفض.
+            </div>
+            <button
+              type="button"
+              onClick={() => setCreatedNotice(null)}
+              className="mt-4 h-11 w-full cursor-pointer rounded-xl bg-primary text-sm font-extrabold text-primary-foreground hover:opacity-95"
+            >
+              حسناً
+            </button>
+          </div>
         </div>
       )}
 

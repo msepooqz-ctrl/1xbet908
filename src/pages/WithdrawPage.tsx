@@ -5,8 +5,10 @@ import {
   ChevronsDown,
   Clock,
   Copy,
+  Hourglass,
   RotateCw,
-  X
+  X,
+  XCircle
 } from 'lucide-react';
 import { PAYMENT_METHODS } from '../data/games';
 import { useApp } from '../context/AppContext';
@@ -15,47 +17,69 @@ import { BottomNav } from '../components/BottomNav';
 import { PaymentBadge } from '../components/PaymentBadge';
 import { PlatformFooter } from '../components/PlatformFooter';
 
-const PRESET_AMOUNTS = [400, 700, 1750];
-
 export const WithdrawPage: React.FC = () => {
-  const { navigate, user, balance, paymentRequests, submitWithdraw, copyText, formatEGP, pushToast } = useApp();
+  const {
+    navigate,
+    user,
+    balance,
+    paymentRequests,
+    settings,
+    hasCompletedDeposit,
+    refreshAccount,
+    submitWithdraw,
+    copyText,
+    formatEGP,
+    pushToast
+  } = useApp();
   const [selected, setSelected] = useState<PaymentMethod | null>(null);
   const [sheetLoading, setSheetLoading] = useState(false);
-  const [amount, setAmount] = useState('400');
+  const [submitting, setSubmitting] = useState(false);
+  const minWithdraw = Math.max(10, settings.minWithdraw || 400);
+  const [amount, setAmount] = useState(String(minWithdraw));
   const [walletRef, setWalletRef] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const historyRef = useRef<HTMLElement>(null);
 
+  const presetAmounts = [minWithdraw, 700, 1750].filter(
+    (v, i, arr) => v >= minWithdraw && arr.indexOf(v) === i
+  );
   const withdrawHistory = paymentRequests.filter((r) => r.kind === 'withdraw');
-  const hasCompletedDeposit = paymentRequests.some((r) => r.kind === 'deposit');
 
-  const handleRefresh = () => {
+  const handleRefresh = async () => {
     setRefreshing(true);
+    await refreshAccount();
     pushToast('تم تحديث البيانات', undefined, 'info');
-    window.setTimeout(() => setRefreshing(false), 550);
+    window.setTimeout(() => setRefreshing(false), 450);
   };
 
   const handleOpenMethod = (method: PaymentMethod) => {
     setSelected(method);
-    setAmount('400');
+    setAmount(String(minWithdraw));
     setWalletRef('');
     setSheetLoading(true);
-    window.setTimeout(() => setSheetLoading(false), 320);
+    window.setTimeout(() => setSheetLoading(false), 260);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selected) return;
+    if (!selected || submitting) return;
     if (!hasCompletedDeposit) {
-      pushToast('يجب إتمام أول إيداع قبل تفعيل السحب', undefined, 'error');
+      pushToast('يجب إتمام أول إيداع مقبول قبل تفعيل السحب', undefined, 'error');
       return;
     }
     const num = parseFloat(amount);
-    if (!Number.isFinite(num) || num < selected.minAmount) {
-      pushToast(`الحد الأدنى للسحب ${selected.minAmount} ج.م`, undefined, 'error');
+    if (!Number.isFinite(num) || num < minWithdraw) {
+      pushToast(`الحد الأدنى للسحب ${minWithdraw} ج.م`, undefined, 'error');
       return;
     }
-    const ok = submitWithdraw(selected.id, selected.name, num, walletRef.trim() || 'محفظة تجريبية');
+    setSubmitting(true);
+    const ok = await submitWithdraw(
+      selected.id,
+      selected.name,
+      num,
+      walletRef.trim() || 'غير محدد'
+    );
+    setSubmitting(false);
     if (ok) {
       setSelected(null);
       setWalletRef('');
@@ -64,7 +88,6 @@ export const WithdrawPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-card pb-24" dir="rtl">
-      {/* Exact minimal top header matching video 00:45-00:46 */}
       <header className="sticky top-0 z-40 border-b border-border bg-card">
         <div className="mx-auto grid h-14 max-w-3xl grid-cols-[auto_minmax(0,1fr)_auto] items-center px-2">
           <button
@@ -127,7 +150,6 @@ export const WithdrawPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Exact gray band payment grid */}
         <section className="mt-5 bg-border px-3 pb-4 pt-3 md:px-4">
           <p className="mb-3 text-center text-sm text-muted-foreground">موصى به</p>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -161,31 +183,52 @@ export const WithdrawPage: React.FC = () => {
                 </div>
               ) : (
                 <div className="divide-y divide-border/70">
-                  {withdrawHistory.map((item) => (
-                    <div key={item.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <PaymentBadge id={item.methodId} size="sm" />
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-bold text-foreground">
-                            {item.methodName}
+                  {withdrawHistory.map((item) => {
+                    const isCompleted = item.status === 'completed';
+                    const isRejected = item.status === 'rejected';
+                    return (
+                      <div key={item.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <PaymentBadge id={item.methodId} size="sm" />
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-bold text-foreground">
+                              {item.methodName}
+                            </div>
+                            <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                              <Clock className="h-3 w-3" />
+                              <span>{item.createdAt}</span>
+                            </div>
+                            {item.adminNote && (
+                              <div className="mt-0.5 truncate text-[10px] font-semibold text-muted-foreground">
+                                {item.adminNote}
+                              </div>
+                            )}
                           </div>
-                          <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                            <Clock className="h-3 w-3" />
-                            <span>{item.createdAt}</span>
+                        </div>
+                        <div className="shrink-0 text-end">
+                          <div className="text-sm font-black tabular-nums text-foreground" dir="ltr">
+                            -{formatEGP(item.amount)}
                           </div>
+                          {isCompleted ? (
+                            <div className="flex items-center justify-end gap-0.5 text-[10px] font-bold text-success">
+                              <CheckCircle2 className="h-3 w-3" />
+                              <span>تم التحويل</span>
+                            </div>
+                          ) : isRejected ? (
+                            <div className="flex items-center justify-end gap-0.5 text-[10px] font-bold text-destructive">
+                              <XCircle className="h-3 w-3" />
+                              <span>مرفوض (أُرجع الرصيد)</span>
+                            </div>
+                          ) : (
+                            <div className="flex items-center justify-end gap-0.5 text-[10px] font-bold text-amber-600">
+                              <Hourglass className="h-3 w-3" />
+                              <span>قيد المراجعة</span>
+                            </div>
+                          )}
                         </div>
                       </div>
-                      <div className="shrink-0 text-end">
-                        <div className="text-sm font-black tabular-nums text-foreground" dir="ltr">
-                          -{formatEGP(item.amount)}
-                        </div>
-                        <div className="flex items-center justify-end gap-0.5 text-[10px] font-bold text-success">
-                          <CheckCircle2 className="h-3 w-3" />
-                          <span>مكتمل</span>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -195,7 +238,6 @@ export const WithdrawPage: React.FC = () => {
         </div>
       </main>
 
-      {/* Exact Withdraw Modal Sheet matching video 00:47-00:50 */}
       {selected && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3"
@@ -234,33 +276,30 @@ export const WithdrawPage: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-3">
-                {/* Light blue info box */}
                 <div className="rounded-xl border border-primary/25 bg-primary/10 px-3 py-2.5 text-center text-[11px] font-bold leading-relaxed text-primary">
-                  اكتب المبلغ وبيانات الاستلام، وسيتم مراجعة طلب السحب وتحويل المبلغ إليك.
+                  عند قبول الطلب يُؤكد الخصم ويتم التحويل، وعند الرفض يُرجع المبلغ لحسابك تلقائياً.
                 </div>
 
-                {/* Available balance line */}
                 <div className="flex items-center justify-between text-xs font-bold">
                   <span className="text-muted-foreground">الرصيد المتاح</span>
                   <span className="tabular-nums text-foreground">{formatEGP(balance)}</span>
                 </div>
 
-                {/* Amount input + presets including MAX */}
                 <div>
                   <label className="mb-1 block text-xs font-bold text-foreground">
-                    المبلغ (الحد الأدنى {selected.minAmount} ج.م)
+                    المبلغ (الحد الأدنى {minWithdraw} ج.م)
                   </label>
                   <input
                     type="number"
                     required
-                    min={selected.minAmount}
-                    max={Math.max(selected.minAmount, balance)}
+                    min={minWithdraw}
+                    max={Math.max(minWithdraw, balance)}
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                     className="h-10 w-full rounded-md border border-primary/60 bg-white px-3 text-right text-sm font-bold tabular-nums text-foreground outline-none focus:border-primary"
                   />
                   <div className="mt-2 grid grid-cols-4 gap-1.5">
-                    {PRESET_AMOUNTS.map((p) => {
+                    {presetAmounts.map((p) => {
                       const active = Number(amount) === p;
                       return (
                         <button
@@ -279,7 +318,7 @@ export const WithdrawPage: React.FC = () => {
                     })}
                     <button
                       type="button"
-                      onClick={() => setAmount(String(Math.max(selected.minAmount, Math.floor(balance))))}
+                      onClick={() => setAmount(String(Math.max(minWithdraw, Math.floor(balance))))}
                       className="h-8 cursor-pointer rounded-md border border-border bg-muted/60 text-xs font-bold text-foreground hover:bg-muted"
                     >
                       MAX
@@ -287,7 +326,6 @@ export const WithdrawPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Recipient wallet input + 0/11 counter */}
                 <div>
                   <label className="mb-1 block text-xs font-bold text-foreground">
                     اكتب رقم محفظتك المستلم:
@@ -307,10 +345,9 @@ export const WithdrawPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Amber warning banner matching video 00:48-00:49 */}
                 {!hasCompletedDeposit && (
                   <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-center text-[11px] font-bold text-amber-800">
-                    يجب إتمام أول إيداع قبل تفعيل السحب.{' '}
+                    يجب إتمام أول إيداع مقبول قبل تفعيل السحب.{' '}
                     <button
                       type="button"
                       onClick={() => {
@@ -326,10 +363,10 @@ export const WithdrawPage: React.FC = () => {
 
                 <button
                   type="submit"
-                  disabled={!hasCompletedDeposit}
+                  disabled={!hasCompletedDeposit || submitting}
                   className="h-11 w-full cursor-pointer rounded-md bg-success text-sm font-extrabold text-success-foreground shadow-sm hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-55"
                 >
-                  التأكيد
+                  {submitting ? 'جاري الإرسال...' : 'التأكيد'}
                 </button>
               </div>
             )}
