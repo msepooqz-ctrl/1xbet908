@@ -182,9 +182,9 @@ export const AuthPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => navigate('/support')}
-                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 py-3 text-sm font-extrabold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#16a34a] py-3.5 text-sm font-extrabold text-white shadow-[0_6px_18px_rgba(22,163,74,0.35)] transition hover:bg-[#15803d] active:scale-[0.99]"
                 >
-                  <Headphones className="h-4 w-4" />
+                  <Headphones className="h-5 w-5" />
                   <span>الدعم الفني</span>
                 </button>
               </div>
