@@ -19,6 +19,13 @@ const QUICK_PROMPTS = [
   'حسابي محظور، ماذا أفعل؟'
 ];
 
+const GUEST_QUICK_PROMPTS = [
+  'كيف أسجل حساباً جديداً؟',
+  'ما هو أقل إيداع وسحب؟',
+  'ما هي وسائل الدفع المتاحة؟',
+  'كيف يعمل نظام المراجعة؟'
+];
+
 interface SupportGetResponse {
   thread?: SupportThread;
   messages?: SupportMessage[];
@@ -32,10 +39,10 @@ interface SupportPostResponse extends SupportGetResponse {
 }
 
 export const SupportPage: React.FC = () => {
-  const { navigate, user, apiAuthFetch, pushToast, refreshAccount } = useApp();
+  const { navigate, user, isAuthenticated, apiAuthFetch, pushToast, refreshAccount } = useApp();
   const [messages, setMessages] = useState<SupportMessage[]>([]);
   const [thread, setThread] = useState<SupportThread | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(isAuthenticated);
   const [sending, setSending] = useState(false);
   const [draft, setDraft] = useState('');
   const [aiError, setAiError] = useState('');
@@ -44,6 +51,10 @@ export const SupportPage: React.FC = () => {
 
   const loadMessages = useCallback(
     async (silent = false) => {
+      if (!isAuthenticated) {
+        setLoading(false);
+        return;
+      }
       try {
         const res = await apiAuthFetch<SupportGetResponse>('/api/support/messages?markRead=1', {
           method: 'GET'
@@ -67,22 +78,27 @@ export const SupportPage: React.FC = () => {
         if (!silent) setLoading(false);
       }
     },
-    [apiAuthFetch, pushToast, refreshAccount]
+    [apiAuthFetch, isAuthenticated, pushToast, refreshAccount]
   );
 
   useEffect(() => {
-    void loadMessages(false);
-  }, [loadMessages]);
+    if (isAuthenticated) {
+      void loadMessages(false);
+    } else {
+      setLoading(false);
+    }
+  }, [isAuthenticated, loadMessages]);
 
   // Live poll every 2.5s while on support chat so admin replies show immediately
   useEffect(() => {
+    if (!isAuthenticated) return;
     const id = window.setInterval(() => {
       if (!document.hidden && !sending) {
         void loadMessages(true);
       }
     }, 2500);
     return () => window.clearInterval(id);
-  }, [loadMessages, sending]);
+  }, [isAuthenticated, loadMessages, sending]);
 
   // Scroll to bottom when new messages arrive
   useEffect(() => {
@@ -102,7 +118,7 @@ export const SupportPage: React.FC = () => {
     // Show user message immediately while awaiting AI / server response
     const optimistic: SupportMessage = {
       id: `tmp_${Date.now()}`,
-      userId: user.id,
+      userId: user.id || 'guest',
       sender: 'user',
       text,
       createdAt: new Date().toISOString(),
@@ -110,9 +126,46 @@ export const SupportPage: React.FC = () => {
       readByUser: true,
       readByAdmin: false
     };
+    const prevSnapshot = messages;
     setMessages((prev) => [...prev, optimistic]);
 
     try {
+      if (!isAuthenticated) {
+        const res = await fetch('/api/support/guest', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text,
+            history: prevSnapshot.slice(-8).map((m) => ({
+              role: m.sender === 'ai' ? 'ai' : 'user',
+              text: m.text
+            }))
+          })
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          reply?: { id: string; text: string; timeLabel: string; createdAt: string };
+          error?: string;
+        };
+        if (!res.ok || !data.reply) {
+          setAiError(data.error || 'تعذر الاتصال بالمساعد الذكي حالياً، حاول مرة أخرى.');
+          return;
+        }
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: data.reply!.id,
+            userId: 'guest',
+            sender: 'ai',
+            text: data.reply!.text,
+            createdAt: data.reply!.createdAt,
+            timeLabel: data.reply!.timeLabel,
+            readByUser: true,
+            readByAdmin: true
+          }
+        ]);
+        return;
+      }
+
       const res = await apiAuthFetch<SupportPostResponse>('/api/support/messages', {
         method: 'POST',
         body: JSON.stringify({ text })
@@ -151,11 +204,12 @@ export const SupportPage: React.FC = () => {
     }
   };
 
-  const isHumanMode = Boolean(thread?.aiPaused);
+  const isHumanMode = isAuthenticated && Boolean(thread?.aiPaused);
+  const prompts = isAuthenticated ? QUICK_PROMPTS : GUEST_QUICK_PROMPTS;
 
   return (
     <div
-      className="flex min-h-screen flex-col pb-[136px] md:pb-24"
+      className={`flex min-h-screen flex-col ${isAuthenticated ? 'pb-[136px] md:pb-24' : 'pb-24'}`}
       dir="rtl"
       style={{ background: 'var(--gradient-bg)' }}
     >
@@ -168,7 +222,7 @@ export const SupportPage: React.FC = () => {
         <div className="mb-3 flex items-center gap-3 rounded-2xl bg-card px-3.5 py-3 shadow-[var(--shadow-card)] ring-1 ring-border">
           <button
             type="button"
-            onClick={() => navigate('/')}
+            onClick={() => navigate(isAuthenticated ? '/' : '/auth')}
             className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-muted text-foreground transition hover:bg-accent"
             aria-label="رجوع"
           >
@@ -186,18 +240,30 @@ export const SupportPage: React.FC = () => {
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-sm font-extrabold text-foreground">الدعم الفني</h1>
             <p className="truncate text-[11px] font-semibold text-muted-foreground">
-              {isHumanMode
-                ? 'محادثة مباشرة مع فريق الإدارة لحسابك'
-                : 'المساعد الذكي متاح للرد الفوري حتى رد الإدارة'}
+              {!isAuthenticated
+                ? 'المساعد الذكي متاح — سجّل الدخول للتواصل المباشر مع الإدارة'
+                : isHumanMode
+                  ? 'محادثة مباشرة مع فريق الإدارة لحسابك'
+                  : 'المساعد الذكي متاح للرد الفوري حتى رد الإدارة'}
             </p>
           </div>
 
-          <span
-            className="shrink-0 rounded-lg bg-muted px-2 py-1 text-[10px] font-bold tabular-nums text-muted-foreground"
-            dir="ltr"
-          >
-            ID: {user.id}
-          </span>
+          {isAuthenticated ? (
+            <span
+              className="shrink-0 rounded-lg bg-muted px-2 py-1 text-[10px] font-bold tabular-nums text-muted-foreground"
+              dir="ltr"
+            >
+              ID: {user.id}
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => navigate('/auth')}
+              className="shrink-0 cursor-pointer rounded-lg bg-primary px-2.5 py-1.5 text-[11px] font-extrabold text-primary-foreground"
+            >
+              دخول
+            </button>
+          )}
         </div>
 
         {/* Messages Thread */}
@@ -214,12 +280,13 @@ export const SupportPage: React.FC = () => {
               </div>
               <h2 className="text-base font-extrabold text-foreground">مرحباً بك في الدعم الفني</h2>
               <p className="mt-1 max-w-xs text-xs leading-relaxed text-muted-foreground">
-                هذه محادثة خاصة ومشفرة بحسابك ({user.id}). اكتب استفسارك وسيرد عليك المساعد الذكي
-                فوراً حتى يباشر مسؤول الدعم الرد عليك.
+                {isAuthenticated
+                  ? `هذه محادثة خاصة ومشفرة بحسابك (${user.id}). اكتب استفسارك وسيرد عليك المساعد الذكي فوراً حتى يباشر مسؤول الدعم الرد عليك.`
+                  : 'اكتب سؤالك وسيرد عليك المساعد الذكي فوراً. وعند تسجيل الدخول أو إنشاء حساب ستحصل على شات مخصص مربوط بحسابك مع الإدارة.'}
               </p>
 
               <div className="mt-5 grid w-full max-w-md grid-cols-1 gap-2 sm:grid-cols-2">
-                {QUICK_PROMPTS.map((q) => (
+                {prompts.map((q) => (
                   <button
                     key={q}
                     type="button"
@@ -300,10 +367,12 @@ export const SupportPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Fixed Composer above BottomNav */}
+      {/* Fixed Composer above BottomNav when authenticated */}
       <form
         onSubmit={handleSubmit}
-        className="fixed inset-x-0 bottom-[66px] z-30 border-t border-border bg-card/95 px-3 py-2.5 backdrop-blur md:bottom-0"
+        className={`fixed inset-x-0 z-30 border-t border-border bg-card/95 px-3 py-2.5 backdrop-blur ${
+          isAuthenticated ? 'bottom-[66px] md:bottom-0' : 'bottom-0'
+        }`}
         dir="rtl"
       >
         <div className="mx-auto flex max-w-2xl items-end gap-2">
@@ -327,7 +396,7 @@ export const SupportPage: React.FC = () => {
         </div>
       </form>
 
-      <BottomNav />
+      {isAuthenticated && <BottomNav />}
     </div>
   );
 };

@@ -498,8 +498,8 @@ async function generateSupportAiReply(
     `بيانات حساب المستخدم الحالي: المعرف (ID) ${user.id} | الاسم: ${user.name} | الرصيد الحالي: ${user.balance} ج.م | الحالة: ${user.status === 'banned' ? 'محظور مؤقتاً' : 'نشط'}.`,
     `قواعد المنصة: أقل إيداع ${store.settings.minDeposit} ج.م وأقل سحب ${store.settings.minWithdraw} ج.م.`,
     `أرقام محافظ التحويل الرسمية: ${walletsSummary}.`,
-    'آلية الإيداع: المستخدم يحوّل المبلغ ويرفع إثبات التحويل، ويتم إنشاء "طلب إيداع" ولا يُضاف الرصيد إلا بعد موافقة الإدارة. عند الموافقة يصله إشعار "تم إيداع المبلغ"، وعند الرفض يصله إشعار "تم رفض الطلب".',
-    'آلية السحب: يتطلب إتمام إيداع سابق على الأقل، ويُحجز المبلغ أثناء المراجعة؛ عند القبول يتم التأكيد، وعند الرفض يعود الرصيد تلقائياً لحسابه.',
+    'آلية الإيداع: المستخدم يحوّل المبلغ ويرفع إثبات التحويل، ويتم إنشاء طلب إيداع بحالة "قيد المراجعة" ولا يُضاف الرصيد إلا بعد موافقة الإدارة. عند الموافقة يصله إشعار "تم شحن الرصيد"، وعند الرفض يصله إشعار "تم رفض الطلب".',
+    'آلية السحب: يتطلب إتمام إيداع سابق على الأقل، ويكون بحالة "قيد المراجعة" ويُحجز المبلغ أثناء المراجعة؛ عند القبول يتم التأكيد، وعند الرفض يعود الرصيد تلقائياً لحسابه.',
     'الحسابات المحظورة: لا يمكن للمستخدم المحظور اللعب أو السحب إلا بعد تقديم طلب إيداع جديد وموافقة الإدارة وفك الحظر.',
     'مهم: لا تعد أبداً بإضافة رصيد أو فك حظر أو تنفيذ سحب بنفسك — أخبر المستخدم دائماً أن فريق الإدارة يراجع الطلبات وسيتم الرد عليه مباشرة عند الحاجة.'
   ].join('\n');
@@ -1088,6 +1088,77 @@ async function startServer() {
     if (store.transactions.length > 500) store.transactions = store.transactions.slice(0, 500);
     saveStore(store);
     res.json({ balance: u.balance });
+  });
+
+  // ---------- Guest AI Support (before login / during registration) ----------
+  app.post('/api/support/guest', supportLimiter, async (req, res) => {
+    const text = cleanStr(req.body?.text, 1000);
+    if (!text) {
+      res.status(400).json({ error: 'اكتب رسالتك أولاً' });
+      return;
+    }
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({
+        error: 'الرد التلقائي غير متاح حالياً لعدم ضبط مفتاح الخدمة على الخادم.'
+      });
+      return;
+    }
+    const walletsSummary = Object.entries(store.settings.walletNumbers)
+      .map(([k, v]) => `${VALID_METHODS[k as PaymentMethodId]?.name ?? k}: ${v}`)
+      .join(' | ');
+    const historyRaw = Array.isArray(req.body?.history) ? req.body.history : [];
+    const recentTranscript = historyRaw
+      .slice(-8)
+      .map((item: unknown) => {
+        if (!item || typeof item !== 'object') return '';
+        const role = (item as { role?: string }).role === 'ai' ? 'المساعد الذكي' : 'الزائر';
+        const msg = cleanStr((item as { text?: unknown }).text, 600);
+        return msg ? `${role}: ${msg}` : '';
+      })
+      .filter(Boolean)
+      .join('\n');
+
+    const systemInstruction = [
+      'أنت مساعد الدعم الفني الذكي لمنصة الألعاب الإلكترونية xBet.',
+      'المستخدم حالياً زائر أو لم يُسجّل الدخول بعد.',
+      'تحدث بالعربية الواضحة والودودة بأسلوب مختصر (جملتين إلى 5 جمل).',
+      `قواعد المنصة: أقل إيداع ${store.settings.minDeposit} ج.م وأقل سحب ${store.settings.minWithdraw} ج.م. أي حساب جديد يبدأ برصيد 0 ج.م ويتطلب إيداعاً أولاً قبل اللعب.`,
+      `أرقام محافظ التحويل الرسمية: ${walletsSummary}.`,
+      'التسجيل: يمكنه التسجيل بنقرة واحدة أو عبر البريد الإلكتروني من صفحة الدخول، وبعد التسجيل يحصل على محادثة دعم فني خاصة ومربوطة بحسابه للرد المباشر من فريق الإدارة.',
+      'آلية الإيداع والسحب: كلاهما يكون بحالة "قيد المراجعة" ولا يُنفذ إلا بعد موافقة الإدارة. عند قبول الإيداع يصله إشعار "تم شحن الرصيد".'
+    ].join('\n');
+
+    const prompt = recentTranscript
+      ? `سجل المحادثة:\n${recentTranscript}\n\nآخر رسالة للزائر: ${text}\nاكتب الرد المناسب بالعربية فقط:`
+      : `سؤال الزائر: ${text}\nاكتب الرد المناسب بالعربية فقط:`;
+
+    try {
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: prompt,
+        system_instruction: systemInstruction,
+        generation_config: { thinking_level: 'low' },
+        store: false
+      });
+      const replyText = (interaction.output_text || '').trim();
+      if (!replyText) {
+        res.status(502).json({ error: 'تعذر توليد الرد حالياً، حاول مرة أخرى.' });
+        return;
+      }
+      res.json({
+        reply: {
+          id: makeId('gmsg'),
+          sender: 'ai',
+          text: replyText.slice(0, 1500),
+          timeLabel: nowTimeArabic(),
+          createdAt: nowIso()
+        }
+      });
+    } catch (err) {
+      console.error('[support-guest-ai] Gemini error:', err instanceof Error ? err.message : err);
+      res.status(502).json({ error: 'تعذر الاتصال بالمساعد الذكي حالياً، حاول مجدداً بعد قليل.' });
+    }
   });
 
   // ---------- Dedicated Per-User Support Chat (AI + Admin Handoff) ----------
@@ -1846,8 +1917,9 @@ async function startServer() {
   // Standalone zero-build Admin Dashboard mounted at /dashboard
   const dashboardDir = path.resolve(process.cwd(), 'dashboard');
   if (fs.existsSync(dashboardDir)) {
-    app.use('/dashboard', express.static(dashboardDir, { extensions: ['html'] }));
+    app.use('/dashboard', express.static(dashboardDir, { extensions: ['html'], maxAge: 0 }));
     app.get(/^\/dashboard(\/.*)?$/, (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(dashboardDir, 'index.html'));
     });
   }
@@ -1863,8 +1935,9 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
+    app.use(express.static(distDir, { maxAge: 0 }));
     app.get(/^(?!\/api|\/dashboard).*/, (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

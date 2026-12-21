@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   FileText,
+  Headphones,
   Mail,
   Share2,
   Shield,
@@ -19,6 +20,7 @@ type AuthView = 'choices' | 'oneclick' | 'email' | 'login';
 
 export const AuthPage: React.FC = () => {
   const {
+    navigate,
     registerOneClick,
     registerEmail,
     completeAuth,
@@ -175,6 +177,18 @@ export const AuthPage: React.FC = () => {
                   تسجيل الدخول
                 </button>
               </p>
+
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => navigate('/support')}
+                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 py-3 text-sm font-extrabold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+                >
+                  <Headphones className="h-4 w-4" />
+                  <span>الدعم الفني</span>
+                </button>
+              </div>
+
               <p className="auth-enter mt-6 text-center text-[11px] text-muted-foreground">
                 +18 · العب بمسؤولية
               </p>

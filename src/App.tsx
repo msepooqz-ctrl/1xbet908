@@ -3,6 +3,7 @@ import { AppProvider, useApp } from './context/AppContext';
 import { ToastHost } from './components/ToastHost';
 import { MiniGameModal } from './components/MiniGameModal';
 import { LoadingScreen } from './components/LoadingScreen';
+import { SupportFab } from './components/SupportFab';
 import { HomePage } from './pages/HomePage';
 import { AppleOfFortunePage } from './pages/AppleOfFortunePage';
 import { CrashPage } from './pages/CrashPage';
@@ -53,9 +54,18 @@ const AppRouter: React.FC = () => {
   }
 
   if (!isAuthenticated) {
+    if (route === '/support') {
+      return (
+        <>
+          <SupportPage />
+          <ToastHost />
+        </>
+      );
+    }
     return (
       <>
         <AuthPage />
+        <SupportFab />
         <ToastHost />
       </>
     );
@@ -130,6 +140,7 @@ const AppRouter: React.FC = () => {
       )}
       {renderPage()}
       <MiniGameModal />
+      <SupportFab />
       <ToastHost />
     </>
   );
