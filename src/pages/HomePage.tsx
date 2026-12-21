@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Search, Star, X } from 'lucide-react';
+import { ChevronLeft, Headphones, Search, Star, X } from 'lucide-react';
 import { GAMES_CATALOG } from '../data/games';
 import { useApp } from '../context/AppContext';
 import { GameCategory, GameItem } from '../types';
@@ -17,7 +17,7 @@ const CATEGORY_TABS: { id: GameCategory; label: string }[] = [
 ];
 
 export const HomePage: React.FC = () => {
-  const { navigate, favorites, toggleFavorite, openMiniGame } = useApp();
+  const { navigate, favorites, toggleFavorite, openMiniGame, supportUnreadCount } = useApp();
   const [category, setCategory] = useState<GameCategory>('all');
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -108,6 +108,30 @@ export const HomePage: React.FC = () => {
             </div>
           </div>
         )}
+
+        {/* Prominent Support button right at the games lobby (visible on mobile & desktop) */}
+        <button
+          type="button"
+          onClick={() => navigate('/support')}
+          className="mt-3 flex w-full cursor-pointer items-center gap-3 rounded-2xl bg-card px-3.5 py-3 text-start ring-1 ring-border shadow-[var(--shadow-card)] transition hover:ring-primary active:scale-[0.99]"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500">
+            <Headphones className="h-5 w-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-extrabold text-foreground">الدعم الفني</span>
+            <span className="block truncate text-[11px] font-semibold text-muted-foreground">
+              شات مخصص لحسابك — رد فوري بالذكاء الاصطناعي والإدارة
+            </span>
+          </span>
+          {supportUnreadCount > 0 ? (
+            <span className="shrink-0 rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-extrabold text-white tabular-nums">
+              {supportUnreadCount > 9 ? '9+' : supportUnreadCount}
+            </span>
+          ) : (
+            <ChevronLeft className="h-5 w-5 shrink-0 text-muted-foreground" />
+          )}
+        </button>
 
         {/* Games grid matching reference markup */}
         {filteredGames.length === 0 ? (

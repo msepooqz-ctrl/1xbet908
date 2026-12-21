@@ -7,7 +7,7 @@ const NAV_ITEMS: { route: AppRoute; label: string; icon: React.ComponentType<{ c
   { route: '/', label: 'الرئيسية', icon: Gamepad2 },
   { route: '/deposit', label: 'إيداع', icon: ArrowDownToLine },
   { route: '/withdraw', label: 'سحب', icon: ArrowUpFromLine },
-  { route: '/support', label: 'الدعم', icon: Headphones },
+  { route: '/support', label: 'الدعم الفني', icon: Headphones },
   { route: '/settings', label: 'الإعدادات', icon: Settings }
 ];
 

@@ -309,7 +309,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             const tone: ToastItem['tone'] =
               n.title.includes('تم رفض') || n.title.includes('حظر حسابك')
                 ? 'error'
-                : n.title.includes('تم الإيداع') ||
+                : n.title.includes('تم شحن الرصيد') ||
+                    n.title.includes('تم الإيداع') ||
                     n.title.includes('تم إيداع') ||
                     n.title.includes('تم قبول') ||
                     n.title.includes('تم شحن') ||
@@ -608,7 +609,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         applyServerPayload(res.data, { notifyNew: false });
         pushToast(
           'قيد المراجعة — طلب إيداع',
-          'بانتظار موافقة الإدارة، وسيصلك إشعار «تم الإيداع» بمجرد وصول الفلوس لحسابك.',
+          'بانتظار موافقة الإدارة، وسيصلك إشعار «تم شحن الرصيد» بمجرد قبول الطلب.',
           'info',
           5000
         );

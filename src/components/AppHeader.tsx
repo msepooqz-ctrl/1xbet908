@@ -4,6 +4,7 @@ import {
   ArrowUpFromLine,
   Bell,
   ChevronLeft,
+  Headphones,
   LogOut,
   Menu,
   Settings,
@@ -18,7 +19,16 @@ interface AppHeaderProps {
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({ compact = false, showBack = false }) => {
-  const { navigate, balance, unreadCount, user, isAuthenticated, logout, formatEGP } = useApp();
+  const {
+    navigate,
+    balance,
+    unreadCount,
+    supportUnreadCount,
+    user,
+    isAuthenticated,
+    logout,
+    formatEGP
+  } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -54,7 +64,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ compact = false, showBack 
               type="button"
               onClick={() => navigate('/deposit')}
               aria-label="إيداع"
-              className="group flex min-w-0 max-w-[58vw] items-center gap-2 overflow-hidden rounded-2xl bg-background ps-3 pe-1 py-1 sm:max-w-none cursor-pointer"
+              className="group flex min-w-0 max-w-[44vw] items-center gap-2 overflow-hidden rounded-2xl bg-background ps-3 pe-1 py-1 sm:max-w-none cursor-pointer"
             >
               <div className="flex min-w-0 flex-col items-end leading-tight">
                 <span className="text-[10px] font-semibold text-muted-foreground">
@@ -80,6 +90,21 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ compact = false, showBack 
                   <path d="M12 3.5v17" />
                 </svg>
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate('/support')}
+              aria-label="الدعم الفني"
+              title="الدعم الفني"
+              className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-background text-emerald-600 hover:bg-accent transition-colors cursor-pointer"
+            >
+              <Headphones className="h-4 w-4" />
+              {supportUnreadCount > 0 && (
+                <span className="absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-extrabold text-white tabular-nums">
+                  {supportUnreadCount > 9 ? '9+' : supportUnreadCount}
+                </span>
+              )}
             </button>
 
             <button
@@ -159,6 +184,22 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ compact = false, showBack 
                       >
                         <Wallet className="h-4 w-4 text-primary" />
                         <span>المحفظة</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          navigate('/support');
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-bold text-foreground hover:bg-accent transition-colors cursor-pointer"
+                      >
+                        <Headphones className="h-4 w-4 text-emerald-500" />
+                        <span className="flex-1 text-start">الدعم الفني</span>
+                        {supportUnreadCount > 0 && (
+                          <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white tabular-nums">
+                            {supportUnreadCount}
+                          </span>
+                        )}
                       </button>
                       <button
                         type="button"

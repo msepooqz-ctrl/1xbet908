@@ -933,7 +933,7 @@ async function startServer() {
       id: makeId('notif'),
       userId: u.id,
       title: 'قيد المراجعة — طلب إيداع',
-      body: `طلب الإيداع بقيمة ${amount} ج.م عبر ${method.name} قيد المراجعة حالياً. لن يُضاف الرصيد إلا بعد موافقة الإدارة، وسيصلك إشعار «تم الإيداع» عند وصول الفلوس.`,
+      body: `طلب الإيداع بقيمة ${amount} ج.م عبر ${method.name} قيد المراجعة حالياً. لن يُضاف الرصيد إلا بعد موافقة الإدارة، وسيصلك إشعار «تم شحن الرصيد» عند القبول.`,
       timeLabel: nowTimeArabic(),
       dateGroup: 'اليوم',
       read: false,
@@ -1317,7 +1317,7 @@ async function startServer() {
       }
       if (existingTx) {
         existingTx.status = 'completed';
-        existingTx.title = `تم إيداع ${item.amount} ج.م (${item.methodName})`;
+        existingTx.title = `تم شحن مبلغ ${item.amount} ج.م (${item.methodName})`;
         existingTx.createdAt = nowTimeArabic();
       } else {
         store.transactions.unshift({
@@ -1325,7 +1325,7 @@ async function startServer() {
           userId: user.id,
           requestId: item.id,
           type: 'deposit',
-          title: `تم إيداع ${item.amount} ج.م (${item.methodName})`,
+          title: `تم شحن مبلغ ${item.amount} ج.م (${item.methodName})`,
           amount: item.amount,
           status: 'completed',
           method: item.methodName,
@@ -1335,11 +1335,11 @@ async function startServer() {
       store.notifications.unshift({
         id: makeId('notif'),
         userId: user.id,
-        title: `تم الإيداع (${item.amount} ج.م)`,
+        title: 'تم شحن الرصيد',
         body:
           shouldUnban && wasBanned
-            ? `تم الإيداع بنجاح وإضافة ${item.amount} ج.م إلى رصيدك عبر ${item.methodName}، وتم فك الحظر عن حسابك.`
-            : `تم الإيداع بنجاح وإضافة ${item.amount} ج.م إلى رصيدك عبر ${item.methodName}.`,
+            ? `تم شحن مبلغ ${item.amount} ج.م في حسابك عبر ${item.methodName}، وتم فك الحظر عن حسابك.`
+            : `تم شحن مبلغ ${item.amount} ج.م في حسابك عبر ${item.methodName}.`,
         timeLabel: nowTimeArabic(),
         dateGroup: 'اليوم',
         read: false,
@@ -1519,11 +1519,11 @@ async function startServer() {
     store.notifications.unshift({
       id: makeId('notif'),
       userId: user.id,
-      title: diff > 0 ? `تم الإيداع (${Math.abs(diff)} ج.م)` : 'تحديث على رصيدك',
+      title: diff > 0 ? 'تم شحن الرصيد' : 'تحديث على رصيدك',
       body: reason
-        ? `${diff >= 0 ? 'تم إيداع' : 'تم خصم'} ${Math.abs(diff)} ج.م — ${reason}`
+        ? `${diff >= 0 ? 'تم شحن مبلغ' : 'تم خصم مبلغ'} ${Math.abs(diff)} ج.م — ${reason}`
         : diff > 0
-          ? `تم إيداع ${Math.abs(diff)} ج.م في حسابك، ورصيدك الحالي أصبح ${user.balance} ج.م.`
+          ? `تم شحن مبلغ ${Math.abs(diff)} ج.م في حسابك، ورصيدك الحالي أصبح ${user.balance} ج.م.`
           : `رصيدك الحالي أصبح ${user.balance} ج.م.`,
       timeLabel: nowTimeArabic(),
       dateGroup: 'اليوم',

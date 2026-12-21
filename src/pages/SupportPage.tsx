@@ -74,13 +74,13 @@ export const SupportPage: React.FC = () => {
     void loadMessages(false);
   }, [loadMessages]);
 
-  // Live poll every 3s while on support chat so admin replies show immediately
+  // Live poll every 2.5s while on support chat so admin replies show immediately
   useEffect(() => {
     const id = window.setInterval(() => {
       if (!document.hidden && !sending) {
         void loadMessages(true);
       }
-    }, 3000);
+    }, 2500);
     return () => window.clearInterval(id);
   }, [loadMessages, sending]);
 

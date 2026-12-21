@@ -288,7 +288,7 @@
       if (!document.hidden && adminToken) {
         loadOverview(true);
       }
-    }, 5000);
+    }, 3000);
   }
 
   function setView(view) {

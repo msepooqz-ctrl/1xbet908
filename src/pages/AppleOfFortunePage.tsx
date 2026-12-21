@@ -317,7 +317,7 @@ export const AppleOfFortunePage: React.FC = () => {
         status: 'completed',
         game: 'Apple Of Fortune'
       });
-      pushToast('تم سحب الأرباح الافتراضية', `+${formatEGP(payout)}`, 'success');
+      pushToast('تم سحب الأرباح', `+${formatEGP(payout)}`, 'success');
     }, 480);
   };
 
@@ -339,7 +339,7 @@ export const AppleOfFortunePage: React.FC = () => {
     if (next && phase === 'idle') {
       const val = Math.min(MAX_STAKE, Math.max(MIN_STAKE, parseFloat(presetStake) || MIN_STAKE));
       setStakeText(String(val));
-      pushToast('تم تفعيل اللعب بنقرة واحدة', `الرهان الافتراضي: ${formatEGP(val)}`, 'info');
+      pushToast('تم تفعيل اللعب بنقرة واحدة', `قيمة الرهان: ${formatEGP(val)}`, 'info');
     }
   };
 
@@ -896,13 +896,10 @@ export const AppleOfFortunePage: React.FC = () => {
               </button>
             </div>
             <div className="ja-rules-body space-y-3 p-5 text-sm leading-relaxed text-white/90">
-              <p>1. اختر قيمة الرهان الافتراضي واضغط <strong>STAKE</strong> لبدء الجولة (تختفي لوحة الرهان أثناء اللعب).</p>
+              <p>1. اختر قيمة الرهان واضغط <strong>STAKE</strong> لبدء الجولة (تختفي لوحة الرهان أثناء اللعب).</p>
               <p>2. في كل صف توجد 5 أقراص خشبية؛ اختر التفاحة السليمة للصعود إلى الصف التالي وزيادة المضاعف.</p>
-              <p>3. يمكنك سحب مكاسبك الافتراضية في أي وقت بعد الصف الأول بالضغط على <strong>اسحب الأرباح</strong>.</p>
+              <p>3. يمكنك سحب مكاسبك في أي وقت بعد الصف الأول بالضغط على <strong>اسحب الأرباح</strong>.</p>
               <p>4. إذا كشفت تفاحة فاسدة تنتهي الجولة. أقصى مضاعف عند الصف العاشر هو <strong>x349.68</strong>.</p>
-              <p className="ja-muted text-xs">
-                ملاحظة: اللعبة تعمل برصيد افتراضي تجريبي لأغراض الترفيه فقط.
-              </p>
             </div>
           </div>
         </div>
@@ -926,7 +923,7 @@ export const AppleOfFortunePage: React.FC = () => {
             <div className="space-y-4">
               <div>
                 <label className="ja-settings-muted mb-2 block text-xs font-bold">
-                  الرهان الافتراضي (لوضع ONE-CLICK)
+                  قيمة الرهان التلقائي (لوضع ONE-CLICK)
                 </label>
                 <input
                   type="number"
