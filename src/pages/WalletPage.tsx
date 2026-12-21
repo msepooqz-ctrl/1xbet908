@@ -56,7 +56,7 @@ export const WalletPage: React.FC = () => {
 
         {/* Exact white elevated balance card with subtle gold glow orb */}
         <section className="mt-5">
-          <div className="relative overflow-hidden rounded-3xl bg-white p-6 shadow-[var(--shadow-elevated)] ring-1 ring-border">
+          <div className="relative overflow-hidden rounded-3xl bg-card p-6 shadow-[var(--shadow-elevated)] ring-1 ring-border backdrop-blur-md">
             <div className="pointer-events-none absolute -end-12 -top-12 h-48 w-48 rounded-full bg-[var(--gradient-gold)] opacity-20 blur-3xl" />
             <div className="text-sm font-semibold text-muted-foreground">الرصيد الكلي</div>
             <div className="display mt-2 overflow-hidden whitespace-nowrap text-5xl font-extrabold tabular-nums text-foreground">
@@ -66,7 +66,7 @@ export const WalletPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => navigate('/deposit')}
-                className="flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-foreground px-3 py-3 text-sm font-extrabold text-background shadow ring-1 ring-black/20 hover:opacity-95"
+                className="flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary px-3 py-3 text-sm font-extrabold text-primary-foreground shadow ring-1 ring-white/20 hover:brightness-110"
               >
                 <Plus className="h-4 w-4" />
                 إيداع
@@ -74,7 +74,7 @@ export const WalletPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => navigate('/withdraw')}
-                className="flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-white px-3 py-3 text-sm font-extrabold text-foreground shadow ring-1 ring-border hover:bg-muted/40"
+                className="flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-card px-3 py-3 text-sm font-extrabold text-foreground shadow ring-1 ring-border hover:bg-accent"
               >
                 <ArrowUpFromLine className="h-4 w-4" />
                 سحب

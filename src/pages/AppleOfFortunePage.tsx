@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Info, Volume2, VolumeX, X } from 'lucide-react';
+import { Eye, EyeOff, Info, Volume2, VolumeX, X } from 'lucide-react';
 import { APPLE_BAD_COUNT_PER_ROW, APPLE_MULTIPLIERS } from '../data/games';
 import { useApp } from '../context/AppContext';
 import { AppHeader } from '../components/AppHeader';
@@ -65,6 +65,7 @@ export const AppleOfFortunePage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [lastResultPayout, setLastResultPayout] = useState(0);
   const [isRevealing, setIsRevealing] = useState(false);
+  const [showApplesPreview, setShowApplesPreview] = useState(true);
 
   const sceneRef = useRef<HTMLDivElement | null>(null);
   const timeoutsRef = useRef<number[]>([]);
@@ -366,6 +367,9 @@ export const AppleOfFortunePage: React.FC = () => {
           backgroundImage: `url("${JUNGLE_BG}")`
         }}
       >
+        <div className="ja-fireflies" aria-hidden="true">
+          <i /><i /><i /><i /><i /><i /><i /><i />
+        </div>
         <div
           className="ja-stage"
           dir="ltr"
@@ -391,6 +395,26 @@ export const AppleOfFortunePage: React.FC = () => {
           >
             APPLE OF FORTUNE
           </h1>
+
+          <button
+            type="button"
+            aria-label={showApplesPreview ? 'إخفاء التفاح قبل الاختيار' : 'إظهار التفاح قبل الاختيار'}
+            aria-pressed={showApplesPreview}
+            onClick={() => {
+              setShowApplesPreview((v) => !v);
+              if (soundEnabled) sfx.click();
+            }}
+            dir="rtl"
+            className={`ja-press ja-abs ja-peek-toggle cursor-pointer ${showApplesPreview ? 'is-on' : ''}`}
+            style={{ left: '-14px', top: '152px', height: '56px', fontSize: '21px' }}
+          >
+            {showApplesPreview ? (
+              <Eye className="h-7 w-7 shrink-0" aria-hidden="true" />
+            ) : (
+              <EyeOff className="h-7 w-7 shrink-0" aria-hidden="true" />
+            )}
+            <span className="whitespace-nowrap">كشف التفاح</span>
+          </button>
 
           <button
             type="button"
@@ -445,6 +469,10 @@ export const AppleOfFortunePage: React.FC = () => {
                       height: `${CELL_SIZE}px`
                     }}
                   >
+                    {(isActiveRow || isIdleFirstRow) && (
+                      <div className="ja-row-spotlight" aria-hidden="true" />
+                    )}
+
                     <div
                       className={`ja-abs ja-pill ${
                         isActiveRow || isIdleFirstRow || isPassedRow ? 'is-active' : ''
@@ -491,6 +519,8 @@ export const AppleOfFortunePage: React.FC = () => {
                             zIndex: cell.picked ? 6 : isRowLive ? 3 : 1
                           }}
                         >
+                          <span className="ja-contact-shadow" aria-hidden="true" />
+
                           {isPickedGood && (
                             <>
                               <span className="ja-halo-good" aria-hidden="true" />
@@ -509,7 +539,7 @@ export const AppleOfFortunePage: React.FC = () => {
                               transitionDelay: cell.revealDelay ? `${cell.revealDelay}ms` : '0ms'
                             }}
                           >
-                            {/* Front face: wooden or active mushroom cover */}
+                            {/* Front face: wooden/mushroom cover + realistic translucent apple preview before picking */}
                             <div className="ja-cell-face ja-cell-front">
                               <img
                                 alt=""
@@ -518,8 +548,28 @@ export const AppleOfFortunePage: React.FC = () => {
                                 decoding="sync"
                                 src={showActiveCover ? MUSHROOM_IMG : WOOD_IMG}
                                 className={isRowLive ? 'ja-active-disc' : 'ja-disc-shadow'}
-                                style={{ opacity: frontOpacity }}
+                                style={{
+                                  opacity: showApplesPreview && !cell.revealed ? frontOpacity * 0.48 : frontOpacity
+                                }}
                               />
+                              {showApplesPreview && !cell.revealed && (
+                                <div
+                                  className={`ja-peek-overlay ${
+                                    cell.isBad ? 'is-bad' : 'is-good'
+                                  } ${isActiveRow || isIdleFirstRow ? '' : 'is-subtle'}`}
+                                  aria-hidden="true"
+                                >
+                                  <img
+                                    alt=""
+                                    draggable={false}
+                                    loading="eager"
+                                    decoding="sync"
+                                    src={cell.isBad ? ROTTEN_APPLE_IMG : GOOD_APPLE_IMG}
+                                    className={`ja-peek-apple ${cell.isBad ? 'is-bad' : 'is-good'}`}
+                                  />
+                                  <span className="ja-peek-shine" />
+                                </div>
+                              )}
                             </div>
 
                             {/* Back face: exact good/bitten apple sprite */}

@@ -195,6 +195,10 @@
         if (supportSelectedUserId) {
           await loadSupportThread(supportSelectedUserId, true);
         }
+      } else if (silent && (activeView === 'settings' || activeView === 'notifications')) {
+        // Preserve in-progress form edits (wallet numbers, password change, notification drafts) during background polling
+      } else if (silent && document.activeElement && document.activeElement.closest && document.activeElement.closest('#view-root')) {
+        // Do not wipe focus when typing inside a search box or input
       } else {
         renderView();
       }
@@ -1007,8 +1011,8 @@
                 maintenanceMode: maintChk.checked
               }
             });
-            showToast('تم حفظ إعدادات المنصة بنجاح', 'success');
-            await loadOverview(true);
+            showToast('تم حفظ الأرقام والإعدادات وتحديثها في المنصة تلقائياً', 'success');
+            await loadOverview(false);
           } catch (err) {
             showToast(err.message, 'error');
           } finally {
@@ -1032,6 +1036,67 @@
       el('section', { className: 'surface' }, [
         el('h1', { className: 'section-title', style: 'margin-bottom:14px;', text: 'إعدادات المنصة ووسائل الدفع' }),
         form
+      ])
+    );
+
+    const curPassInp = el('input', { type: 'password', required: 'required', autocomplete: 'current-password', placeholder: 'كلمة المرور الحالية' });
+    const newPassInp = el('input', { type: 'password', required: 'required', minlength: '6', autocomplete: 'new-password', placeholder: 'كلمة المرور الجديدة (6 أحرف على الأقل)' });
+    const cfmPassInp = el('input', { type: 'password', required: 'required', minlength: '6', autocomplete: 'new-password', placeholder: 'تأكيد كلمة المرور الجديدة' });
+    const passBtn = el('button', { type: 'submit', className: 'btn btn-primary', text: 'تغيير كلمة مرور الإدارة' });
+    const passForm = el(
+      'form',
+      {
+        className: 'auth-form',
+        onSubmit: async (e) => {
+          e.preventDefault();
+          const currentPassword = curPassInp.value.trim();
+          const newPassword = newPassInp.value.trim();
+          const confirmPassword = cfmPassInp.value.trim();
+          if (newPassword.length < 6) {
+            showToast('كلمة المرور الجديدة يجب ألا تقل عن 6 أحرف', 'error');
+            return;
+          }
+          if (newPassword !== confirmPassword) {
+            showToast('كلمتا المرور غير متطابقتين', 'error');
+            return;
+          }
+          passBtn.disabled = true;
+          try {
+            await api('/api/admin/password', {
+              method: 'PATCH',
+              body: { currentPassword, newPassword }
+            });
+            curPassInp.value = '';
+            newPassInp.value = '';
+            cfmPassInp.value = '';
+            showToast('تم تغيير كلمة مرور لوحة التحكم بنجاح', 'success');
+            await loadOverview(true);
+          } catch (err) {
+            showToast(err.message, 'error');
+          } finally {
+            passBtn.disabled = false;
+          }
+        }
+      },
+      [
+        el('div', { className: 'form-grid' }, [
+          el('div', { className: 'field' }, [el('label', { text: 'كلمة المرور الحالية' }), curPassInp]),
+          el('div', { className: 'field' }, [el('label', { text: 'كلمة المرور الجديدة' }), newPassInp]),
+          el('div', { className: 'field' }, [el('label', { text: 'تأكيد كلمة المرور الجديدة' }), cfmPassInp])
+        ]),
+        el('div', {}, [passBtn])
+      ]
+    );
+
+    root.appendChild(
+      el('section', { className: 'surface' }, [
+        el('h2', { className: 'section-title', style: 'margin-bottom:6px;', text: 'حماية لوحة التحكم (كلمة المرور)' }),
+        el('p', {
+          className: 'section-note',
+          style: 'margin-bottom:14px;',
+          text: 'الداشبورد محمية بكلمة مرور ولا تفتح إلا بعد إدخالها. يمكنك تحديث كلمة المرور الخاصة بك من هنا في أي وقت.'
+        }),
+        passForm
       ])
     );
 

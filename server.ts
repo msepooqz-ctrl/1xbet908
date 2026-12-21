@@ -1311,6 +1311,31 @@ async function startServer() {
     res.json({ token });
   });
 
+  app.patch('/api/admin/password', adminLoginLimiter, requireAdmin, (req, res) => {
+    if (process.env.ADMIN_PASSCODE?.trim()) {
+      res.status(403).json({ error: 'كلمة مرور الإدارة محددة من إعدادات الخادم (ADMIN_PASSCODE) ولا يمكن تغييرها من هنا' });
+      return;
+    }
+    const currentPassword = cleanStr(req.body?.currentPassword, 120);
+    const newPassword = cleanStr(req.body?.newPassword, 120);
+    if (!currentPassword || !newPassword) {
+      res.status(400).json({ error: 'يرجى إدخال كلمة المرور الحالية والجديدة' });
+      return;
+    }
+    if (!store.adminPasswordHash || !verifyPassword(currentPassword, store.adminPasswordHash)) {
+      res.status(401).json({ error: 'كلمة المرور الحالية غير صحيحة' });
+      return;
+    }
+    if (newPassword.length < 6) {
+      res.status(400).json({ error: 'كلمة المرور الجديدة يجب ألا تقل عن 6 أحرف' });
+      return;
+    }
+    store.adminPasswordHash = hashPassword(newPassword);
+    addAudit('تغيير كلمة مرور الإدارة', 'admin', 'تم تحديث كلمة مرور لوحة التحكم بنجاح');
+    saveStore(store);
+    res.json({ ok: true });
+  });
+
   // ---------- Protected Admin Routes ----------
   app.get('/api/admin/overview', adminApiLimiter, requireAdmin, (_req, res) => {
     const users = Object.values(store.users).map((u) => sanitizeUser(u));

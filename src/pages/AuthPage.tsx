@@ -132,7 +132,7 @@ export const AuthPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setView('choices')}
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-foreground shadow-sm cursor-pointer"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-card text-foreground shadow-sm ring-1 ring-border cursor-pointer hover:bg-accent"
               aria-label="رجوع"
             >
               <ArrowRight className="w-5 h-5" />

@@ -269,7 +269,7 @@ export const DepositPage: React.FC = () => {
 
       {checkingOverlay && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-[1px]">
-          <div className="flex items-center gap-2.5 rounded-xl bg-white px-5 py-3 shadow-xl">
+          <div className="flex items-center gap-2.5 rounded-xl bg-[#3b0912]/92 px-5 py-3 shadow-xl ring-1 ring-border backdrop-blur-xl">
             <span className="h-4 w-4 animate-spin rounded-full border-2 border-primary/25 border-t-primary" />
             <span className="text-sm font-bold text-foreground">جاري التحقق من طلباتك...</span>
           </div>
@@ -284,7 +284,7 @@ export const DepositPage: React.FC = () => {
           <form
             onSubmit={handleSubmit}
             onClick={(e) => e.stopPropagation()}
-            className="payment-dialog-in relative max-h-[90dvh] w-full max-w-[340px] overflow-y-auto rounded-xl bg-white p-4 shadow-2xl"
+            className="payment-dialog-in relative max-h-[90dvh] w-full max-w-[340px] overflow-y-auto rounded-xl bg-[#3b0912]/95 p-4 text-foreground shadow-2xl ring-1 ring-border backdrop-blur-xl"
           >
             <button
               type="button"
@@ -295,26 +295,26 @@ export const DepositPage: React.FC = () => {
               <X className="h-4 w-4" />
             </button>
 
-            <div className="mx-auto mb-3 flex h-[62px] w-36 items-center justify-center px-3 py-1">
+            <div className="mx-auto mb-3 flex h-[62px] w-36 items-center justify-center rounded-xl bg-white/95 px-3 py-1 shadow-sm">
               <PaymentBadge id={selected.id} variant="wide" />
             </div>
 
             {sheetLoading ? (
               <div className="flex min-h-[120px] items-center justify-center">
                 <span className="loading-balls" dir="ltr" aria-hidden="true">
-                  <i style={{ background: '#488dd2' }} />
-                  <i style={{ background: '#488dd2' }} />
-                  <i style={{ background: '#488dd2' }} />
-                  <i style={{ background: '#488dd2' }} />
-                  <i style={{ background: '#488dd2' }} />
-                  <i style={{ background: '#488dd2' }} />
-                  <i style={{ background: '#488dd2' }} />
-                  <i style={{ background: '#488dd2' }} />
+                  <i style={{ background: '#ef4444' }} />
+                  <i style={{ background: '#ef4444' }} />
+                  <i style={{ background: '#ef4444' }} />
+                  <i style={{ background: '#ef4444' }} />
+                  <i style={{ background: '#ef4444' }} />
+                  <i style={{ background: '#ef4444' }} />
+                  <i style={{ background: '#ef4444' }} />
+                  <i style={{ background: '#ef4444' }} />
                 </span>
               </div>
             ) : (
               <div className="space-y-3">
-                <div className="rounded-xl border border-primary/25 bg-primary/10 px-3 py-2.5 text-center text-[11px] font-bold leading-relaxed text-primary">
+                <div className="rounded-xl border border-rose-400/35 bg-rose-500/18 px-3 py-2.5 text-center text-[11px] font-bold leading-relaxed text-rose-100">
                   قم بتحويل الأموال في غضون 10 دقيقة ثم أرسل الطلب ليتم مراجعته وإضافة الرصيد تلقائياً عند القبول.
                 </div>
 
@@ -346,7 +346,7 @@ export const DepositPage: React.FC = () => {
                     max={selected.maxAmount}
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
-                    className="h-10 w-full rounded-md border border-primary/60 bg-white px-3 text-right text-sm font-bold tabular-nums text-foreground outline-none focus:border-primary"
+                    className="h-10 w-full rounded-md border border-primary/60 bg-white/10 px-3 text-right text-sm font-bold tabular-nums text-foreground outline-none focus:border-primary"
                   />
                   <div className="mt-2 grid grid-cols-4 gap-1.5">
                     {presetAmounts.map((p) => {
@@ -381,7 +381,7 @@ export const DepositPage: React.FC = () => {
                     onChange={(e) => setSenderNumber(e.target.value.replace(/\D/g, '').slice(0, 11))}
                     placeholder="01XXXXXXXXX"
                     dir="ltr"
-                    className="h-10 w-full rounded-md border border-border bg-white px-3 text-right text-sm font-semibold tabular-nums text-foreground outline-none focus:border-primary"
+                    className="h-10 w-full rounded-md border border-border bg-white/10 px-3 text-right text-sm font-semibold tabular-nums text-foreground outline-none focus:border-primary"
                   />
                   <div className="mt-0.5 text-left text-[10px] font-semibold text-muted-foreground tabular-nums">
                     {senderNumber.length}/11
@@ -444,9 +444,9 @@ export const DepositPage: React.FC = () => {
             role="dialog"
             aria-modal="true"
             onClick={(e) => e.stopPropagation()}
-            className="payment-dialog-in w-full max-w-[330px] rounded-2xl bg-white p-5 text-center shadow-2xl"
+            className="payment-dialog-in w-full max-w-[330px] rounded-2xl bg-[#3b0912]/95 p-5 text-center text-foreground shadow-2xl ring-1 ring-border backdrop-blur-xl"
           >
-            <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-600">
+            <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-amber-500/20 text-amber-300 ring-1 ring-amber-400/35">
               <Hourglass className="h-7 w-7" />
             </div>
             <h3 className="text-lg font-extrabold text-foreground">طلب الإيداع قيد المراجعة</h3>
@@ -455,7 +455,7 @@ export const DepositPage: React.FC = () => {
               <b className="tabular-nums text-foreground">{formatEGP(createdNotice.amount)}</b>{' '}
               عبر <b className="text-foreground">{createdNotice.methodName}</b>.
             </p>
-            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[11px] font-bold leading-relaxed text-amber-800">
+            <div className="mt-3 rounded-xl border border-amber-400/40 bg-amber-500/18 px-3 py-2.5 text-[11px] font-bold leading-relaxed text-amber-100">
               الطلب حالياً <b>قيد المراجعة</b> ولا يُضاف المبلغ إلا بعد موافقة الإدارة من الداشبورد. وبمجرد قبول الطلب سيصلك إشعار <b>«تم شحن الرصيد»</b> فوراً.
             </div>
             <button

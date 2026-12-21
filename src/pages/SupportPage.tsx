@@ -231,7 +231,7 @@ export const SupportPage: React.FC = () => {
 
           <div
             className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-              isHumanMode ? 'bg-emerald-500/15 text-emerald-500' : 'bg-primary/15 text-primary'
+              isHumanMode ? 'bg-emerald-500/20 text-emerald-400' : 'bg-primary/20 text-rose-200'
             }`}
           >
             {isHumanMode ? <Headphones className="h-5 w-5" /> : <Bot className="h-5 w-5" />}
@@ -311,8 +311,8 @@ export const SupportPage: React.FC = () => {
                     <div className="mb-1 flex items-center gap-1 px-1 text-[10px] font-bold">
                       {isAdmin ? (
                         <>
-                          <Headphones className="h-3 w-3 text-emerald-500" />
-                          <span className="text-emerald-500">الإدارة / الدعم الفني</span>
+                          <Headphones className="h-3 w-3 text-emerald-400" />
+                          <span className="text-emerald-400">الإدارة / الدعم الفني</span>
                         </>
                       ) : (
                         <>
@@ -357,7 +357,7 @@ export const SupportPage: React.FC = () => {
           )}
 
           {aiError && (
-            <div className="flex items-start gap-2 rounded-2xl bg-amber-500/12 p-3 text-xs font-semibold text-amber-600 ring-1 ring-amber-500/35 dark:text-amber-300">
+            <div className="flex items-start gap-2 rounded-2xl bg-amber-500/18 p-3 text-xs font-semibold text-amber-100 ring-1 ring-amber-400/40">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{aiError}</span>
             </div>

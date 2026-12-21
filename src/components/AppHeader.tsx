@@ -70,7 +70,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ compact = false, showBack 
                 <span className="text-[10px] font-semibold text-muted-foreground">
                   الرصيد
                 </span>
-                <span className="text-sm font-extrabold tabular-nums text-neutral-900 whitespace-nowrap">
+                <span className="text-sm font-extrabold tabular-nums text-foreground whitespace-nowrap">
                   {formatEGP(balance)}
                 </span>
               </div>
@@ -97,7 +97,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ compact = false, showBack 
               onClick={() => navigate('/support')}
               aria-label="الدعم الفني"
               title="الدعم الفني"
-              className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-background text-emerald-600 hover:bg-accent transition-colors cursor-pointer"
+              className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-background text-emerald-400 hover:bg-accent transition-colors cursor-pointer"
             >
               <Headphones className="h-4 w-4" />
               {supportUnreadCount > 0 && (

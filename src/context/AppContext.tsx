@@ -445,14 +445,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [apiFetch, applyServerPayload, forceLogout]);
 
-  // Live sync every 3 seconds while authenticated so admin notifications, charges, and ban/unban decisions reflect promptly
+  // Live sync every 2s while authenticated (5s for public settings) so admin wallet numbers, charges, notifications, and ban/unban update automatically
   useEffect(() => {
-    if (!isAuthenticated || !tokenRef.current) return;
+    const intervalMs = isAuthenticated && tokenRef.current ? 2000 : 5000;
     const id = window.setInterval(() => {
       if (!document.hidden) {
         void refreshAccount();
       }
-    }, 3000);
+    }, intervalMs);
     return () => window.clearInterval(id);
   }, [isAuthenticated, refreshAccount]);
 

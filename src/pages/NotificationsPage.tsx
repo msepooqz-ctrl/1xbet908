@@ -18,7 +18,7 @@ export const NotificationsPage: React.FC = () => {
   }, [notifications]);
 
   return (
-    <div className="min-h-screen bg-background pb-20">
+    <div className="min-h-screen pb-20">
       <header className="sticky top-0 z-30 border-b border-primary/20 bg-header text-header-foreground">
         <div className="mx-auto flex h-14 max-w-2xl items-center gap-3 px-4">
           <button

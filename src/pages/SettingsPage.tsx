@@ -318,7 +318,7 @@ export const SettingsPage: React.FC = () => {
           onClick={() => navigate('/support')}
           className="mt-3 flex w-full items-center gap-3 rounded-2xl bg-card p-4 text-start ring-1 ring-border shadow-[var(--shadow-card)] transition hover:ring-primary cursor-pointer"
         >
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-500">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#16a34a] text-white shadow-[0_4px_12px_rgba(22,163,74,0.35)]">
             <Headphones className="h-5 w-5" />
           </div>
           <div className="min-w-0 flex-1">

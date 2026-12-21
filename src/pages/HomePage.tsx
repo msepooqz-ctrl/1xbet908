@@ -115,7 +115,7 @@ export const HomePage: React.FC = () => {
           onClick={() => navigate('/support')}
           className="mt-3 flex w-full cursor-pointer items-center gap-3 rounded-2xl bg-card px-3.5 py-3 text-start ring-1 ring-border shadow-[var(--shadow-card)] transition hover:ring-primary active:scale-[0.99]"
         >
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#16a34a] text-white shadow-[0_4px_12px_rgba(22,163,74,0.4)]">
             <Headphones className="h-5 w-5" />
           </span>
           <span className="min-w-0 flex-1">
@@ -159,7 +159,7 @@ export const HomePage: React.FC = () => {
                     <div className="relative aspect-[3/2] overflow-hidden rounded-3xl bg-muted">
                       <GameArtwork id={game.id} alt={game.title} />
                       {game.badgeText && (
-                        <span className="absolute inset-x-0 bottom-0 bg-foreground/70 px-3 py-1.5 text-start text-[11px] font-medium text-primary-foreground">
+                        <span className="absolute inset-x-0 bottom-0 bg-black/65 px-3 py-1.5 text-start text-[11px] font-medium text-white backdrop-blur-xs">
                           {game.badgeText}{' '}
                           {game.badgeHighlight && (
                             <b dir="ltr" className="text-sm font-extrabold text-warning">
