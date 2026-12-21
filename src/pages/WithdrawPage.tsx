@@ -38,12 +38,14 @@ export const WithdrawPage: React.FC = () => {
   const [amount, setAmount] = useState(String(minWithdraw));
   const [walletRef, setWalletRef] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [createdNotice, setCreatedNotice] = useState<{ amount: number; methodName: string } | null>(null);
   const historyRef = useRef<HTMLElement>(null);
 
   const presetAmounts = [minWithdraw, 700, 1750].filter(
     (v, i, arr) => v >= minWithdraw && arr.indexOf(v) === i
   );
   const withdrawHistory = paymentRequests.filter((r) => r.kind === 'withdraw');
+  const isBanned = user.status === 'banned';
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -63,6 +65,14 @@ export const WithdrawPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selected || submitting) return;
+    if (isBanned) {
+      pushToast(
+        'حسابك محظور حالياً',
+        'يجب عمل طلب إيداع جديد وموافقة الإدارة قبل السحب',
+        'error'
+      );
+      return;
+    }
     if (!hasCompletedDeposit) {
       pushToast('يجب إتمام أول إيداع مقبول قبل تفعيل السحب', undefined, 'error');
       return;
@@ -81,6 +91,7 @@ export const WithdrawPage: React.FC = () => {
     );
     setSubmitting(false);
     if (ok) {
+      setCreatedNotice({ amount: num, methodName: selected.name });
       setSelected(null);
       setWalletRef('');
     }
@@ -345,7 +356,23 @@ export const WithdrawPage: React.FC = () => {
                   </div>
                 </div>
 
-                {!hasCompletedDeposit && (
+                {isBanned && (
+                  <div className="rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-center text-[11px] font-bold text-rose-800">
+                    حسابك محظور حالياً — لا يمكنك السحب إلا بعد عمل طلب إيداع جديد وموافقة الإدارة.{' '}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelected(null);
+                        navigate('/deposit');
+                      }}
+                      className="cursor-pointer font-extrabold underline"
+                    >
+                      اعمل إيداع الآن
+                    </button>
+                  </div>
+                )}
+
+                {!isBanned && !hasCompletedDeposit && (
                   <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-center text-[11px] font-bold text-amber-800">
                     يجب إتمام أول إيداع مقبول قبل تفعيل السحب.{' '}
                     <button
@@ -363,7 +390,7 @@ export const WithdrawPage: React.FC = () => {
 
                 <button
                   type="submit"
-                  disabled={!hasCompletedDeposit || submitting}
+                  disabled={isBanned || !hasCompletedDeposit || submitting}
                   className="h-11 w-full cursor-pointer rounded-md bg-success text-sm font-extrabold text-success-foreground shadow-sm hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-55"
                 >
                   {submitting ? 'جاري الإرسال...' : 'التأكيد'}
@@ -371,6 +398,40 @@ export const WithdrawPage: React.FC = () => {
               </div>
             )}
           </form>
+        </div>
+      )}
+
+      {createdNotice && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+          onClick={() => setCreatedNotice(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            className="payment-dialog-in w-full max-w-[330px] rounded-2xl bg-white p-5 text-center shadow-2xl"
+          >
+            <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-600">
+              <Hourglass className="h-7 w-7" />
+            </div>
+            <h3 className="text-lg font-extrabold text-foreground">طلب السحب قيد المراجعة</h3>
+            <p className="mt-2 text-xs font-bold leading-relaxed text-muted-foreground">
+              تم تسجيل طلب سحب بقيمة{' '}
+              <b className="tabular-nums text-foreground">{formatEGP(createdNotice.amount)}</b>{' '}
+              عبر <b className="text-foreground">{createdNotice.methodName}</b>.
+            </p>
+            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[11px] font-bold leading-relaxed text-amber-800">
+              الطلب حالياً <b>قيد المراجعة</b> وبانتظار موافقة الإدارة من الداشبورد. عند القبول يتم التحويل، وعند الرفض يُرجع المبلغ لحسابك تلقائياً.
+            </div>
+            <button
+              type="button"
+              onClick={() => setCreatedNotice(null)}
+              className="mt-4 h-11 w-full cursor-pointer rounded-xl bg-primary text-sm font-extrabold text-primary-foreground hover:opacity-95"
+            >
+              حسناً
+            </button>
+          </div>
         </div>
       )}
 

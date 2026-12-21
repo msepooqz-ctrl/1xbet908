@@ -7,6 +7,7 @@ export type AppRoute =
   | '/withdraw'
   | '/wallet'
   | '/notifications'
+  | '/support'
   | '/settings';
 
 export type GameCategory = 'all' | 'live' | 'slots' | 'arcade' | 'favorites';
@@ -123,6 +124,25 @@ export interface CrashRoundHistory {
   cashedOutAt?: number;
   profit?: number;
   timeLabel: string;
+}
+
+export interface SupportMessage {
+  id: string;
+  userId: string;
+  sender: 'user' | 'ai' | 'admin';
+  text: string;
+  createdAt: string;
+  timeLabel: string;
+  readByUser: boolean;
+  readByAdmin: boolean;
+}
+
+export interface SupportThread {
+  userId: string;
+  aiPaused: boolean;
+  updatedAt: string;
+  lastMessageText: string;
+  lastSender: 'user' | 'ai' | 'admin';
 }
 
 export interface ToastItem {

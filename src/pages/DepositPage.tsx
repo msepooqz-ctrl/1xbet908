@@ -449,14 +449,14 @@ export const DepositPage: React.FC = () => {
             <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-600">
               <Hourglass className="h-7 w-7" />
             </div>
-            <h3 className="text-lg font-extrabold text-foreground">تم إنشاء طلب الإيداع</h3>
+            <h3 className="text-lg font-extrabold text-foreground">طلب الإيداع قيد المراجعة</h3>
             <p className="mt-2 text-xs font-bold leading-relaxed text-muted-foreground">
               تم تسجيل طلب إيداع بقيمة{' '}
               <b className="tabular-nums text-foreground">{formatEGP(createdNotice.amount)}</b>{' '}
               عبر <b className="text-foreground">{createdNotice.methodName}</b>.
             </p>
             <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[11px] font-bold leading-relaxed text-amber-800">
-              لن يُضاف المبلغ إلى رصيدك إلا بعد مراجعته والموافقة عليه من الإدارة. سيصلك إشعار فوري عند القبول أو الرفض.
+              الطلب حالياً <b>قيد المراجعة</b> ولا يُضاف المبلغ إلا بعد موافقة الإدارة من الداشبورد. وبمجرد وصول الفلوس سيصلك إشعار <b>«تم الإيداع»</b> فوراً.
             </div>
             <button
               type="button"

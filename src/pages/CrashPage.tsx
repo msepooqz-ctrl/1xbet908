@@ -303,6 +303,10 @@ export const CrashPage: React.FC = () => {
       if (s.queuedBet !== null) {
         nextActive = { stake: s.queuedBet, cashedOutAt: null, payout: 0 };
       } else if (nextAuto.enabled) {
+        if (user.status === 'banned') {
+          nextAuto.enabled = false;
+          showNotice('error', 'حسابك محظور حالياً — يجب عمل طلب إيداع جديد وموافقة الإدارة');
+        } else {
         const available = balanceRef.current - deductedTotal;
         if (available >= nextAuto.baseStake) {
           deductedTotal += nextAuto.baseStake;
@@ -317,6 +321,7 @@ export const CrashPage: React.FC = () => {
         } else {
           nextAuto.enabled = false;
           showNotice('error', 'الرصيد غير كافٍ لإكمال التشغيل التلقائي');
+        }
         }
       }
 
@@ -632,6 +637,10 @@ export const CrashPage: React.FC = () => {
     }
 
     // 3. Place new bet
+    if (user.status === 'banned') {
+      showNotice('error', 'حسابك محظور حالياً — يجب عمل طلب إيداع جديد وموافقة الإدارة');
+      return;
+    }
     const stake = Number.parseFloat(slot.inputValue);
     if (Number.isNaN(stake) || stake < 1) {
       showNotice('error', 'أدخل قيمة رهان صالحة (1 EGP على الأقل)');
@@ -715,6 +724,10 @@ export const CrashPage: React.FC = () => {
     }
     if (rounds !== null && (Number.isNaN(rounds) || rounds < 1)) {
       setAutoError('أدخل عدد جولات صحيح');
+      return;
+    }
+    if (user.status === 'banned') {
+      setAutoError('حسابك محظور حالياً — يجب عمل طلب إيداع جديد وموافقة الإدارة');
       return;
     }
     if (balance <= 0) {

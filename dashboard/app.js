@@ -13,6 +13,11 @@
   let depSearch = '';
   let wdSearch = '';
   let userSearch = '';
+  let supportThreads = [];
+  let supportSelectedUserId = '';
+  let supportActiveData = null;
+  let supportSearch = '';
+  let supportDraft = '';
   let pollTimer = null;
 
   const VIEW_LABELS = {
@@ -22,6 +27,7 @@
     users: 'إدارة الحسابات',
     charge: 'شحن / خصم بالـ ID',
     notifications: 'إرسال الإشعارات',
+    support: 'الدعم الفني (محادثة لكل حساب)',
     settings: 'الإعدادات وسجل العمليات'
   };
 
@@ -138,6 +144,10 @@
   function logout() {
     adminToken = '';
     overviewData = null;
+    supportThreads = [];
+    supportSelectedUserId = '';
+    supportActiveData = null;
+    supportDraft = '';
     if (pollTimer) {
       clearInterval(pollTimer);
       pollTimer = null;
@@ -180,7 +190,14 @@
     try {
       overviewData = await api('/api/admin/overview');
       updateNavCounters();
-      renderView();
+      if (activeView === 'support') {
+        await loadSupportThreads(true);
+        if (supportSelectedUserId) {
+          await loadSupportThread(supportSelectedUserId, true);
+        }
+      } else {
+        renderView();
+      }
     } catch (err) {
       if (!silent) showToast(err.message, 'error');
     }
@@ -190,12 +207,79 @@
     if (!overviewData) return;
     const depEl = document.getElementById('nav-dep-count');
     const wdEl = document.getElementById('nav-wd-count');
+    const supEl = document.getElementById('nav-sup-count');
     const dc = overviewData.stats.pendingDepositsCount;
     const wc = overviewData.stats.pendingWithdrawsCount;
+    const sc = overviewData.stats.supportUnreadCount || 0;
     depEl.textContent = String(dc);
     depEl.classList.toggle('hidden', dc === 0);
     wdEl.textContent = String(wc);
     wdEl.classList.toggle('hidden', wc === 0);
+    if (supEl) {
+      supEl.textContent = String(sc);
+      supEl.classList.toggle('hidden', sc === 0);
+    }
+  }
+
+  async function loadSupportThreads(silent) {
+    try {
+      const data = await api('/api/admin/support/threads');
+      supportThreads = Array.isArray(data.threads) ? data.threads : [];
+      if (!supportSelectedUserId && supportThreads.length > 0) {
+        supportSelectedUserId = supportThreads[0].userId;
+        await loadSupportThread(supportSelectedUserId, true);
+        return;
+      }
+      if (activeView === 'support') {
+        renderSupportViewPreserveInput();
+      }
+    } catch (err) {
+      if (!silent) showToast(err.message, 'error');
+    }
+  }
+
+  async function loadSupportThread(userId, silent) {
+    if (!userId) return;
+    supportSelectedUserId = userId;
+    try {
+      const data = await api('/api/admin/support/threads/' + encodeURIComponent(userId));
+      supportActiveData = data;
+      // Reflect cleared unread locally
+      supportThreads = supportThreads.map((t) =>
+        t.userId === userId ? Object.assign({}, t, { unreadCount: 0 }) : t
+      );
+      if (activeView === 'support') {
+        renderSupportViewPreserveInput();
+      }
+    } catch (err) {
+      if (!silent) showToast(err.message, 'error');
+    }
+  }
+
+  function renderSupportViewPreserveInput() {
+    const root = document.getElementById('content');
+    const activeInput = root.querySelector('#sup-reply-input');
+    const hadFocus = activeInput && document.activeElement === activeInput;
+    if (activeInput) {
+      supportDraft = activeInput.value;
+    }
+    const prevSearch = root.querySelector('#sup-search-input');
+    const searchHadFocus = prevSearch && document.activeElement === prevSearch;
+    clear(root);
+    renderSupportView(root);
+    if (hadFocus) {
+      const nextInp = root.querySelector('#sup-reply-input');
+      if (nextInp) {
+        nextInp.focus();
+        nextInp.setSelectionRange(nextInp.value.length, nextInp.value.length);
+      }
+    } else if (searchHadFocus) {
+      const nextSearch = root.querySelector('#sup-search-input');
+      if (nextSearch) {
+        nextSearch.focus();
+        nextSearch.setSelectionRange(nextSearch.value.length, nextSearch.value.length);
+      }
+    }
   }
 
   function startPolling() {
@@ -215,7 +299,12 @@
     document.getElementById('breadcrumb').textContent = 'لوحة التحكم / ' + (VIEW_LABELS[view] || view);
     document.getElementById('sidebar').classList.remove('is-open');
     document.getElementById('sidebar-backdrop').classList.add('hidden');
-    renderView();
+    if (view === 'support') {
+      renderView();
+      loadSupportThreads(false);
+    } else {
+      renderView();
+    }
   }
 
   // Action Modals
@@ -261,16 +350,41 @@
     ]);
   }
 
-  async function approveRequest(item, btn) {
+  async function approveRequest(item, btn, unban) {
     btn.disabled = true;
     try {
       await api('/api/admin/requests/' + encodeURIComponent(item.id) + '/approve', {
         method: 'POST',
-        body: {}
+        body: { unban: Boolean(unban) }
       });
       showToast(
-        item.kind === 'deposit' ? 'تم قبول الإيداع وإضافة الرصيد تلقائياً' : 'تم قبول السحب وتأكيد الخصم',
+        item.kind === 'deposit'
+          ? unban
+            ? 'تم قبول الإيداع وإضافة الرصيد وفك الحظر عن الحساب'
+            : 'تم قبول الإيداع وإضافة الرصيد تلقائياً'
+          : 'تم قبول السحب وتأكيد الخصم',
         'success'
+      );
+      await loadOverview(true);
+    } catch (err) {
+      showToast(err.message, 'error');
+      btn.disabled = false;
+    }
+  }
+
+  async function toggleUserBan(user, btn) {
+    const nextStatus = user.status === 'banned' ? 'active' : 'banned';
+    btn.disabled = true;
+    try {
+      await api('/api/admin/users/' + encodeURIComponent(user.id), {
+        method: 'PATCH',
+        body: { status: nextStatus }
+      });
+      showToast(
+        nextStatus === 'banned'
+          ? 'تم حظر الحساب وإرسال إشعار للمستخدم (منع اللعب والسحب حتى إيداع جديد)'
+          : 'تم فك الحظر عن الحساب وإرسال إشعار للمستخدم',
+        nextStatus === 'banned' ? 'info' : 'success'
       );
       await loadOverview(true);
     } catch (err) {
@@ -450,9 +564,18 @@
           type: 'button',
           className: 'btn btn-success btn-sm',
           text: 'قبول',
-          onClick: () => approveRequest(item, approveBtn)
+          onClick: () => approveRequest(item, approveBtn, false)
         });
         actions.push(approveBtn);
+        if (item.kind === 'deposit' && item.userStatus === 'banned') {
+          const approveUnbanBtn = el('button', {
+            type: 'button',
+            className: 'btn btn-primary btn-sm',
+            text: 'قبول وفك الحظر',
+            onClick: () => approveRequest(item, approveUnbanBtn, true)
+          });
+          actions.push(approveUnbanBtn);
+        }
         actions.push(
           el('button', {
             type: 'button',
@@ -462,9 +585,11 @@
           })
         );
       }
+      const userLabel =
+        (item.userName || 'لاعب') + (item.userStatus === 'banned' ? ' (محظور)' : '');
       return el('tr', {}, [
         el('td', { className: 'num', text: item.userId }),
-        el('td', { text: item.userName || 'لاعب' }),
+        el('td', { text: userLabel }),
         el('td', { text: item.methodName || METHOD_LABELS[item.methodId] || item.methodId }),
         el('td', { className: 'num', text: formatEGP(item.amount) }),
         el('td', { className: 'num', text: item.walletRef || '—' }),
@@ -687,9 +812,18 @@
                     el('td', {}, [el('span', { className: 'status-text status-' + u.status, text: STATUS_LABELS[u.status] })]),
                     el('td', {}, [
                       el('div', { className: 'actions-cell' }, [
+                        (() => {
+                          const banBtn = el('button', {
+                            type: 'button',
+                            className: u.status === 'banned' ? 'btn btn-success btn-sm' : 'btn btn-danger btn-sm',
+                            text: u.status === 'banned' ? 'فك الحظر' : 'حظر',
+                            onClick: () => toggleUserBan(u, banBtn)
+                          });
+                          return banBtn;
+                        })(),
                         el('button', { type: 'button', className: 'btn btn-primary btn-sm', text: 'رصيد', onClick: () => openBalanceModal(u) }),
                         el('button', { type: 'button', className: 'btn btn-secondary btn-sm', text: 'تعديل', onClick: () => openEditUserModal(u) }),
-                        el('button', { type: 'button', className: 'btn btn-danger btn-sm', text: 'حذف', onClick: () => openDeleteUserModal(u) })
+                        el('button', { type: 'button', className: 'btn btn-ghost btn-sm', text: 'حذف', onClick: () => openDeleteUserModal(u) })
                       ])
                     ])
                   ])
@@ -765,25 +899,48 @@
   }
 
   function renderNotificationsView(root) {
+    const userPicker = el('select', {}, [
+      el('option', { value: '', text: 'جميع المستخدمين (' + overviewData.users.length + ')' }),
+      ...overviewData.users.map((u) =>
+        el('option', {
+          value: u.id,
+          text: u.id + ' — ' + (u.name || 'لاعب') + (u.status === 'banned' ? ' (محظور)' : '')
+        })
+      )
+    ]);
     const targetInp = el('input', { type: 'text', placeholder: 'اتركه فارغاً للإرسال لجميع المستخدمين' });
-    const titleInp = el('input', { type: 'text', required: true, placeholder: 'عنوان الإشعار' });
-    const bodyInp = el('textarea', { required: true, placeholder: 'اكتب نص الرسالة...' });
-    const sendBtn = el('button', { type: 'submit', className: 'btn btn-primary', text: 'إرسال الإشعار' });
+    userPicker.addEventListener('change', () => {
+      targetInp.value = userPicker.value;
+    });
+    const typeSel = el('select', {}, [
+      el('option', { value: 'security', text: 'تنبيه إداري / أمان' }),
+      el('option', { value: 'wallet', text: 'المحفظة والرصيد' }),
+      el('option', { value: 'game', text: 'الألعاب والعروض' }),
+      el('option', { value: 'welcome', text: 'إشعار عام / ترحيب' })
+    ]);
+    const titleInp = el('input', { type: 'text', required: true, placeholder: 'مثال: تنبيه هام من الإدارة' });
+    const bodyInp = el('textarea', { required: true, placeholder: 'اكتب أي رسالة تريد أن تصل للمستخدمين فوراً...' });
+    const sendBtn = el('button', { type: 'submit', className: 'btn btn-primary', text: 'إرسال الإشعار الآن' });
 
     const form = el(
       'form',
       {
         className: 'auth-form',
-        style: 'max-width:520px;',
+        style: 'max-width:540px;',
         onSubmit: async (e) => {
           e.preventDefault();
           sendBtn.disabled = true;
           try {
             const res = await api('/api/admin/notifications', {
               method: 'POST',
-              body: { userId: targetInp.value.trim(), title: titleInp.value, body: bodyInp.value }
+              body: {
+                userId: targetInp.value.trim(),
+                type: typeSel.value,
+                title: titleInp.value,
+                body: bodyInp.value
+              }
             });
-            showToast('تم إرسال الإشعار إلى ' + res.count + ' حساب', 'success');
+            showToast('تم إرسال الإشعار بنجاح إلى ' + res.count + ' حساب', 'success');
             titleInp.value = '';
             bodyInp.value = '';
           } catch (err) {
@@ -794,17 +951,19 @@
         }
       },
       [
-        el('div', { className: 'field' }, [el('label', { text: 'ID المستلم (اختياري)' }), targetInp]),
+        el('div', { className: 'field' }, [el('label', { text: 'اختيار سريع للمستلم' }), userPicker]),
+        el('div', { className: 'field' }, [el('label', { text: 'أو اكتب ID المستلم مباشرة' }), targetInp]),
+        el('div', { className: 'field' }, [el('label', { text: 'نوع الإشعار' }), typeSel]),
         el('div', { className: 'field' }, [el('label', { text: 'العنوان' }), titleInp]),
-        el('div', { className: 'field' }, [el('label', { text: 'الرسالة' }), bodyInp]),
+        el('div', { className: 'field' }, [el('label', { text: 'نص الرسالة' }), bodyInp]),
         el('div', {}, [sendBtn])
       ]
     );
 
     root.appendChild(
       el('section', { className: 'surface' }, [
-        el('h1', { className: 'section-title', style: 'margin-bottom:6px;', text: 'إرسال إشعار' }),
-        el('p', { className: 'section-note', style: 'margin-bottom:18px;', text: 'أرسل تنبيهاً مباشراً لحساب محدد أو لجميع مستخدمي المنصة.' }),
+        el('h1', { className: 'section-title', style: 'margin-bottom:6px;', text: 'إرسال إشعار فوري للمستخدمين' }),
+        el('p', { className: 'section-note', style: 'margin-bottom:18px;', text: 'يصل الإشعار تلقائياً إلى حساب المستخدم في المنصة كتنبيه منبثق بصوت وداخل صفحة الإشعارات خلال ثوانٍ.' }),
         form
       ])
     );
@@ -910,6 +1069,260 @@
     );
   }
 
+  function renderSupportView(root) {
+    const q = supportSearch.trim().toLowerCase();
+    const filteredThreads = supportThreads.filter((t) => {
+      if (!q) return true;
+      const u = t.user || {};
+      return (
+        String(t.userId || '').toLowerCase().includes(q) ||
+        String(u.name || '').toLowerCase().includes(q) ||
+        String(u.email || '').toLowerCase().includes(q) ||
+        String(t.lastMessageText || '').toLowerCase().includes(q)
+      );
+    });
+
+    const searchInput = el('input', {
+      id: 'sup-search-input',
+      type: 'search',
+      className: 'search-input',
+      style: 'width:100%;',
+      placeholder: 'بحث بالـ ID أو الاسم أو نص الرسالة...',
+      value: supportSearch,
+      onInput: (e) => {
+        supportSearch = e.target.value;
+        renderSupportViewPreserveInput();
+      }
+    });
+
+    const allUsers = overviewData.users || [];
+    const newChatSelect = el(
+      'select',
+      {
+        onChange: async (e) => {
+          const uid = e.target.value;
+          if (!uid) return;
+          e.target.value = '';
+          supportDraft = '';
+          await loadSupportThread(uid, false);
+        }
+      },
+      [
+        el('option', { value: '', text: '+ فتح محادثة خاصة مع حساب...' }),
+        ...allUsers.map((u) =>
+          el('option', {
+            value: u.id,
+            text: u.name + ' (' + u.id + ')' + (u.status === 'banned' ? ' — محظور' : '')
+          })
+        )
+      ]
+    );
+
+    const threadNodes = filteredThreads.map((t) => {
+      const u = t.user || {};
+      const active = t.userId === supportSelectedUserId;
+      return el(
+        'button',
+        {
+          type: 'button',
+          className: 'thread-item' + (active ? ' is-active' : ''),
+          onClick: async () => {
+            supportDraft = '';
+            await loadSupportThread(t.userId, false);
+            await loadOverview(true);
+          }
+        },
+        [
+          el('div', { className: 'thread-top' }, [
+            el('span', {
+              className: 'thread-name',
+              text: (u.name || 'لاعب') + (u.status === 'banned' ? ' (محظور)' : '')
+            }),
+            t.unreadCount > 0
+              ? el('span', { className: 'nav-count', text: String(t.unreadCount) })
+              : null
+          ]),
+          el('div', { className: 'thread-meta' }, [
+            el('span', { className: 'num', dir: 'ltr', text: 'ID: ' + t.userId }),
+            el('span', {
+              className: t.aiPaused ? 'thread-mode-human' : 'thread-mode-ai',
+              text: t.aiPaused ? 'رد بشري' : 'AI نشط'
+            })
+          ]),
+          el('div', {
+            className: 'thread-preview',
+            text: t.lastMessageText || 'لا توجد رسائل بعد'
+          })
+        ]
+      );
+    });
+
+    const listPanel = el('section', { className: 'surface support-list-panel' }, [
+      el('div', { className: 'section-head', style: 'margin-bottom:4px;' }, [
+        el('h1', { className: 'section-title', text: 'محادثات المستخدمين' }),
+        el('span', { className: 'section-note', text: filteredThreads.length + ' محادثة' })
+      ]),
+      searchInput,
+      el('div', { className: 'support-new-row' }, [newChatSelect]),
+      el(
+        'div',
+        { className: 'thread-list' },
+        threadNodes.length > 0
+          ? threadNodes
+          : [el('div', { className: 'empty-state', text: 'لا توجد محادثات دعم بعد. يمكنك اختيار حساب من القائمة أعلاه.' })]
+      )
+    ]);
+
+    let chatPanel;
+    if (!supportSelectedUserId || !supportActiveData) {
+      chatPanel = el('section', { className: 'surface chat-pane' }, [
+        el('div', {
+          className: 'empty-state',
+          style: 'margin:auto;',
+          text: 'اختر محادثة مستخدم من القائمة لعرض الشات المخصص لحسابه والرد عليه بشكل منفرد.'
+        })
+      ]);
+    } else {
+      const targetUser = supportActiveData.user || {};
+      const thread = supportActiveData.thread || { aiPaused: false };
+      const msgs = Array.isArray(supportActiveData.messages) ? supportActiveData.messages : [];
+
+      const toggleAiBtn = el('button', {
+        type: 'button',
+        className: thread.aiPaused ? 'btn btn-secondary' : 'btn btn-danger',
+        text: thread.aiPaused ? 'إعادة تفعيل AI لهذا الحساب' : 'إيقاف AI (رد بشري فقط)',
+        onClick: async () => {
+          toggleAiBtn.disabled = true;
+          try {
+            const nextPaused = !thread.aiPaused;
+            await api('/api/admin/support/threads/' + encodeURIComponent(supportSelectedUserId) + '/mode', {
+              method: 'PATCH',
+              body: { aiPaused: nextPaused }
+            });
+            showToast(
+              nextPaused ? 'تم إيقاف AI لهذا المستخدم — الرد بشري فقط' : 'تم تفعيل المساعد الذكي لهذا المستخدم',
+              'success'
+            );
+            await loadSupportThread(supportSelectedUserId, true);
+            await loadSupportThreads(true);
+          } catch (err) {
+            showToast(err.message, 'error');
+            toggleAiBtn.disabled = false;
+          }
+        }
+      });
+
+      const msgList = el(
+        'div',
+        { className: 'chat-messages' },
+        msgs.length === 0
+          ? [el('div', { className: 'empty-state', text: 'لا توجد رسائل في هذه المحادثة الخاصة بعد.' })]
+          : msgs.map((m) => {
+              const cls = m.sender === 'admin' ? 'is-admin' : m.sender === 'ai' ? 'is-ai' : 'is-user';
+              const label =
+                m.sender === 'admin'
+                  ? 'الإدارة (أنت)'
+                  : m.sender === 'ai'
+                    ? 'مساعد الدعم الذكي'
+                    : (targetUser.name || 'المستخدم');
+              return el('div', { className: 'msg-wrap ' + cls }, [
+                el('span', { className: 'msg-sender ' + cls, text: label }),
+                el('div', { className: 'msg-bubble ' + cls, text: m.text }),
+                el('span', { className: 'msg-time', text: m.timeLabel || formatDate(m.createdAt) })
+              ]);
+            })
+      );
+
+      const replyInput = el('textarea', {
+        id: 'sup-reply-input',
+        placeholder: 'اكتب ردك الخاص لـ ' + (targetUser.name || supportSelectedUserId) + ' فقط...',
+        maxlength: '1000',
+        onInput: (e) => {
+          supportDraft = e.target.value;
+        }
+      });
+      replyInput.value = supportDraft;
+
+      const sendBtn = el('button', { type: 'submit', className: 'btn btn-primary', text: 'إرسال الرد' });
+
+      const composer = el(
+        'form',
+        {
+          className: 'chat-composer',
+          onSubmit: async (e) => {
+            e.preventDefault();
+            const text = replyInput.value.trim();
+            if (!text) return;
+            sendBtn.disabled = true;
+            try {
+              const res = await api('/api/admin/support/threads/' + encodeURIComponent(supportSelectedUserId) + '/reply', {
+                method: 'POST',
+                body: { text }
+              });
+              supportDraft = '';
+              supportActiveData = res;
+              showToast('تم إرسال الرد للحساب ' + supportSelectedUserId + ' وإيقاف AI لهذه المحادثة', 'success');
+              await loadSupportThreads(true);
+              await loadOverview(true);
+              renderSupportViewPreserveInput();
+            } catch (err) {
+              showToast(err.message, 'error');
+              sendBtn.disabled = false;
+            }
+          }
+        },
+        [
+          el('div', {
+            className: 'section-note',
+            text:
+              'هذه الرسالة تُرسل لهذا الحساب فقط (ID: ' +
+              supportSelectedUserId +
+              ') ولن تصل لأي مستخدم آخر، وسيُوقف AI تلقائياً في هذه المحادثة.'
+          }),
+          el('div', { className: 'chat-composer-row' }, [replyInput, sendBtn])
+        ]
+      );
+
+      replyInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          composer.requestSubmit();
+        }
+      });
+
+      chatPanel = el('section', { className: 'surface chat-pane' }, [
+        el('div', { className: 'chat-head' }, [
+          el('div', { className: 'chat-head-info' }, [
+            el('div', {
+              className: 'section-title',
+              text: (targetUser.name || 'لاعب') + (targetUser.status === 'banned' ? ' — محظور' : '')
+            }),
+            el('div', {
+              className: 'section-note num',
+              text:
+                'ID: ' +
+                supportSelectedUserId +
+                '  |  الرصيد: ' +
+                formatEGP(targetUser.balance || 0) +
+                '  |  الوضع: ' +
+                (thread.aiPaused ? 'رد بشري مباشر' : 'AI نشط')
+            })
+          ]),
+          toggleAiBtn
+        ]),
+        msgList,
+        composer
+      ]);
+
+      // Scroll messages pane to bottom after mount
+      setTimeout(() => {
+        msgList.scrollTop = msgList.scrollHeight;
+      }, 0);
+    }
+
+    root.appendChild(el('div', { className: 'support-layout' }, [listPanel, chatPanel]));
+  }
+
   function renderView() {
     if (!overviewData) return;
     const root = document.getElementById('content');
@@ -920,6 +1333,7 @@
     else if (activeView === 'users') renderUsersView(root);
     else if (activeView === 'charge') renderChargeView(root);
     else if (activeView === 'notifications') renderNotificationsView(root);
+    else if (activeView === 'support') renderSupportView(root);
     else if (activeView === 'settings') renderSettingsView(root);
   }
 

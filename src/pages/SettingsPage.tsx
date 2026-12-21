@@ -5,6 +5,7 @@ import {
   Camera,
   ChevronLeft,
   Copy,
+  Headphones,
   LogOut,
   Shield,
   User,
@@ -28,6 +29,7 @@ export const SettingsPage: React.FC = () => {
     logout,
     soundEnabled,
     toggleSound,
+    supportUnreadCount,
     pushToast
   } = useApp();
 
@@ -309,6 +311,29 @@ export const SettingsPage: React.FC = () => {
             </div>
           </div>
           <ChevronLeft className="h-5 w-5 shrink-0 text-muted-foreground" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navigate('/support')}
+          className="mt-3 flex w-full items-center gap-3 rounded-2xl bg-card p-4 text-start ring-1 ring-border shadow-[var(--shadow-card)] transition hover:ring-primary cursor-pointer"
+        >
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-500">
+            <Headphones className="h-5 w-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-extrabold text-foreground">الدعم الفني</div>
+            <div className="truncate text-[11px] text-muted-foreground">
+              محادثة مخصصة لحسابك مع رد فوري بالذكاء الاصطناعي والإدارة
+            </div>
+          </div>
+          {supportUnreadCount > 0 ? (
+            <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white">
+              {supportUnreadCount}
+            </span>
+          ) : (
+            <ChevronLeft className="h-5 w-5 shrink-0 text-muted-foreground" />
+          )}
         </button>
 
         <button

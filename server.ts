@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import dotenv from 'dotenv';
 import express, { NextFunction, Request, Response } from 'express';
+import { GoogleGenAI } from '@google/genai';
 
 dotenv.config();
 
@@ -95,6 +96,25 @@ interface PlatformSettings {
   announcementText: string;
 }
 
+interface SupportMessageRecord {
+  id: string;
+  userId: string;
+  sender: 'user' | 'ai' | 'admin';
+  text: string;
+  createdAt: string;
+  timeLabel: string;
+  readByUser: boolean;
+  readByAdmin: boolean;
+}
+
+interface SupportThreadRecord {
+  userId: string;
+  aiPaused: boolean;
+  updatedAt: string;
+  lastMessageText: string;
+  lastSender: 'user' | 'ai' | 'admin';
+}
+
 interface StoreData {
   adminPasswordHash: string | null;
   users: Record<string, UserRecord>;
@@ -103,6 +123,8 @@ interface StoreData {
   notifications: NotificationRecord[];
   crashHistory: CrashRoundRecord[];
   auditLogs: AuditLogRecord[];
+  supportThreads: Record<string, SupportThreadRecord>;
+  supportMessages: SupportMessageRecord[];
   settings: PlatformSettings;
 }
 
@@ -248,6 +270,8 @@ function createEmptyStore(): StoreData {
       { id: 1038, crashPoint: 11.45, timeLabel: '7:37 م' }
     ],
     auditLogs: [],
+    supportThreads: {},
+    supportMessages: [],
     settings: {
       ...DEFAULT_SETTINGS,
       walletNumbers: { ...DEFAULT_SETTINGS.walletNumbers }
@@ -282,6 +306,8 @@ function loadStore(): StoreData {
       return {
         ...createEmptyStore(),
         ...parsed,
+        supportThreads: parsed.supportThreads && typeof parsed.supportThreads === 'object' ? parsed.supportThreads : {},
+        supportMessages: Array.isArray(parsed.supportMessages) ? parsed.supportMessages : [],
         settings: {
           ...DEFAULT_SETTINGS,
           ...(parsed.settings ?? {}),
@@ -406,14 +432,107 @@ function getUserPayload(u: UserRecord) {
   const notifications = store.notifications
     .filter((n) => n.userId === u.id)
     .slice(0, 60);
+  const supportUnreadCount = store.supportMessages.filter(
+    (m) => m.userId === u.id && m.sender === 'admin' && !m.readByUser
+  ).length;
   return {
     user: sanitizeUser(u),
     paymentRequests,
     transactions,
     notifications,
+    supportUnreadCount,
     crashHistory: store.crashHistory.slice(0, 25),
     settings: store.settings
   };
+}
+
+let cachedGeminiClient: GoogleGenAI | null = null;
+let cachedGeminiKey = '';
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY?.trim() || '';
+  if (!apiKey) return null;
+  if (!cachedGeminiClient || cachedGeminiKey !== apiKey) {
+    cachedGeminiKey = apiKey;
+    cachedGeminiClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
+    });
+  }
+  return cachedGeminiClient;
+}
+
+function ensureSupportThread(userId: string): SupportThreadRecord {
+  const existing = store.supportThreads[userId];
+  if (existing) return existing;
+  const created: SupportThreadRecord = {
+    userId,
+    aiPaused: false,
+    updatedAt: nowIso(),
+    lastMessageText: '',
+    lastSender: 'user'
+  };
+  store.supportThreads[userId] = created;
+  return created;
+}
+
+async function generateSupportAiReply(
+  user: UserRecord,
+  history: SupportMessageRecord[]
+): Promise<{ text?: string; error?: string }> {
+  const ai = getGeminiClient();
+  if (!ai) {
+    return {
+      error: 'الرد التلقائي غير متاح حالياً لعدم ضبط مفتاح الخدمة على الخادم، وتم إرسال رسالتك لفريق الدعم.'
+    };
+  }
+
+  const walletsSummary = Object.entries(store.settings.walletNumbers)
+    .map(([k, v]) => `${VALID_METHODS[k as PaymentMethodId]?.name ?? k}: ${v}`)
+    .join(' | ');
+
+  const systemInstruction = [
+    'أنت مساعد الدعم الفني الذكي لمنصة الألعاب الإلكترونية xBet.',
+    'تحدث باللغة العربية الواضحة والودودة والمهذبة بأسلوب مختصر ومباشر (من جملتين إلى 5 جمل غالباً).',
+    'أنت ترد على هذا المستخدم فقط حتى يتدخل أحد مسؤولي الدعم البشريين.',
+    `بيانات حساب المستخدم الحالي: المعرف (ID) ${user.id} | الاسم: ${user.name} | الرصيد الحالي: ${user.balance} ج.م | الحالة: ${user.status === 'banned' ? 'محظور مؤقتاً' : 'نشط'}.`,
+    `قواعد المنصة: أقل إيداع ${store.settings.minDeposit} ج.م وأقل سحب ${store.settings.minWithdraw} ج.م.`,
+    `أرقام محافظ التحويل الرسمية: ${walletsSummary}.`,
+    'آلية الإيداع: المستخدم يحوّل المبلغ ويرفع إثبات التحويل، ويتم إنشاء "طلب إيداع" ولا يُضاف الرصيد إلا بعد موافقة الإدارة. عند الموافقة يصله إشعار "تم إيداع المبلغ"، وعند الرفض يصله إشعار "تم رفض الطلب".',
+    'آلية السحب: يتطلب إتمام إيداع سابق على الأقل، ويُحجز المبلغ أثناء المراجعة؛ عند القبول يتم التأكيد، وعند الرفض يعود الرصيد تلقائياً لحسابه.',
+    'الحسابات المحظورة: لا يمكن للمستخدم المحظور اللعب أو السحب إلا بعد تقديم طلب إيداع جديد وموافقة الإدارة وفك الحظر.',
+    'مهم: لا تعد أبداً بإضافة رصيد أو فك حظر أو تنفيذ سحب بنفسك — أخبر المستخدم دائماً أن فريق الإدارة يراجع الطلبات وسيتم الرد عليه مباشرة عند الحاجة.'
+  ].join('\n');
+
+  const recent = history.slice(-10);
+  const transcript = recent
+    .map((m) => {
+      const role = m.sender === 'user' ? 'المستخدم' : m.sender === 'admin' ? 'مسؤول الدعم البشري' : 'المساعد الذكي';
+      return `${role}: ${m.text}`;
+    })
+    .join('\n');
+
+  const prompt = `سجل المحادثة السابقة:\n${transcript}\n\nاكتب الرد المناسب للمستخدم على آخر رسالة له بالعربية فقط وبدون مقدمات أو أسماء أدوار:`;
+
+  try {
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      input: prompt,
+      system_instruction: systemInstruction,
+      generation_config: { thinking_level: 'low' },
+      store: false
+    });
+    const text = (interaction.output_text || '').trim();
+    if (!text) {
+      return { error: 'تعذر توليد رد تلقائي حالياً، تم حفظ رسالتك وسيرد عليك فريق الدعم.' };
+    }
+    return { text: text.slice(0, 1500) };
+  } catch (err) {
+    console.error('[support-ai] Gemini error:', err instanceof Error ? err.message : err);
+    return {
+      error: 'تعذر الاتصال بالمساعد الذكي حالياً، تم حفظ رسالتك وسيرد عليك مسؤول الدعم قريباً.'
+    };
+  }
 }
 
 // Sliding-window rate limiter per IP + bucket
@@ -463,10 +582,6 @@ function requireUser(req: AuthedRequest, res: Response, next: NextFunction) {
   const user = store.users[payload.sub];
   if (!user || user.tokenVersion !== payload.tv) {
     res.status(401).json({ error: 'الحساب غير متاح، يرجى تسجيل الدخول مجدداً' });
-    return;
-  }
-  if (user.status === 'banned') {
-    res.status(403).json({ error: 'تم إيقاف هذا الحساب من قبل الإدارة' });
     return;
   }
   req.user = user;
@@ -531,6 +646,7 @@ async function startServer() {
   const authLimiter = createRateLimiter('auth', 25, 60_000);
   const apiLimiter = createRateLimiter('api', 120, 60_000);
   const payLimiter = createRateLimiter('pay', 15, 60_000);
+  const supportLimiter = createRateLimiter('support', 25, 60_000);
   const adminLoginLimiter = createRateLimiter('admin_login', 12, 60_000);
   const adminApiLimiter = createRateLimiter('admin_api', 120, 60_000);
 
@@ -655,10 +771,6 @@ async function startServer() {
 
     if (!user || !verifyPassword(password, user.passwordHash)) {
       res.status(401).json({ error: 'المعرّف أو كلمة المرور غير صحيحة' });
-      return;
-    }
-    if (user.status === 'banned') {
-      res.status(403).json({ error: 'تم إيقاف هذا الحساب من قبل الإدارة' });
       return;
     }
 
@@ -811,7 +923,7 @@ async function startServer() {
       userId: u.id,
       requestId: depId,
       type: 'deposit',
-      title: `طلب إيداع (${method.name})`,
+      title: `طلب إيداع قيد المراجعة (${method.name})`,
       amount,
       status: 'pending',
       method: method.name,
@@ -820,8 +932,8 @@ async function startServer() {
     store.notifications.unshift({
       id: makeId('notif'),
       userId: u.id,
-      title: 'تم إنشاء طلب الإيداع',
-      body: `تم إنشاء طلب إيداع بقيمة ${amount} ج.م عبر ${method.name}. لن يُضاف المبلغ إلا بعد موافقة الإدارة.`,
+      title: 'قيد المراجعة — طلب إيداع',
+      body: `طلب الإيداع بقيمة ${amount} ج.م عبر ${method.name} قيد المراجعة حالياً. لن يُضاف الرصيد إلا بعد موافقة الإدارة، وسيصلك إشعار «تم الإيداع» عند وصول الفلوس.`,
       timeLabel: nowTimeArabic(),
       dateGroup: 'اليوم',
       read: false,
@@ -833,6 +945,12 @@ async function startServer() {
 
   app.post('/api/payments/withdraw', payLimiter, requireUser, (req: AuthedRequest, res) => {
     const u = req.user!;
+    if (u.status === 'banned') {
+      res.status(403).json({
+        error: 'حسابك محظور حالياً — لا يمكنك السحب إلا بعد عمل طلب إيداع جديد وموافقة الإدارة.'
+      });
+      return;
+    }
     const methodId = cleanStr(req.body?.methodId, 20) as PaymentMethodId;
     const method = VALID_METHODS[methodId];
     if (!method) {
@@ -887,7 +1005,7 @@ async function startServer() {
       userId: u.id,
       requestId: wdId,
       type: 'withdraw',
-      title: `طلب سحب (${method.name})`,
+      title: `طلب سحب قيد المراجعة (${method.name})`,
       amount,
       status: 'pending',
       method: method.name,
@@ -896,8 +1014,8 @@ async function startServer() {
     store.notifications.unshift({
       id: makeId('notif'),
       userId: u.id,
-      title: 'تم استلام طلب السحب',
-      body: `تم حجز ${amount} ج.م لطلب السحب عبر ${method.name}. عند القبول يتم التأكيد، وعند الرفض يُعاد الرصيد فوراً لحسابك.`,
+      title: 'قيد المراجعة — طلب سحب',
+      body: `طلب السحب بقيمة ${amount} ج.م عبر ${method.name} قيد المراجعة حالياً وبانتظار موافقة الإدارة. عند القبول يتم التحويل، وعند الرفض يُرجع المبلغ لحسابك فوراً.`,
       timeLabel: nowTimeArabic(),
       dateGroup: 'اليوم',
       read: false,
@@ -910,6 +1028,12 @@ async function startServer() {
   // ---------- Server-Validated Game Balance Mutations ----------
   app.post('/api/game/bet', apiLimiter, requireUser, (req: AuthedRequest, res) => {
     const u = req.user!;
+    if (u.status === 'banned') {
+      res.status(403).json({
+        error: 'حسابك محظور حالياً — لا يمكنك اللعب إلا بعد عمل طلب إيداع جديد وموافقة الإدارة.'
+      });
+      return;
+    }
     if (store.settings.maintenanceMode) {
       res.status(503).json({ error: 'المنصة في وضع الصيانة حالياً' });
       return;
@@ -964,6 +1088,102 @@ async function startServer() {
     if (store.transactions.length > 500) store.transactions = store.transactions.slice(0, 500);
     saveStore(store);
     res.json({ balance: u.balance });
+  });
+
+  // ---------- Dedicated Per-User Support Chat (AI + Admin Handoff) ----------
+  app.get('/api/support/messages', apiLimiter, requireUser, (req: AuthedRequest, res) => {
+    const u = req.user!;
+    const markRead = req.query.markRead === '1' || req.query.markRead === 'true';
+    const messages = store.supportMessages.filter((m) => m.userId === u.id);
+    if (markRead) {
+      let changed = false;
+      for (const m of messages) {
+        if (m.sender !== 'user' && !m.readByUser) {
+          m.readByUser = true;
+          changed = true;
+        }
+      }
+      if (changed) saveStore(store);
+    }
+    const thread = store.supportThreads[u.id] ?? {
+      userId: u.id,
+      aiPaused: false,
+      updatedAt: '',
+      lastMessageText: '',
+      lastSender: 'user' as const
+    };
+    const unreadCount = store.supportMessages.filter(
+      (m) => m.userId === u.id && m.sender === 'admin' && !m.readByUser
+    ).length;
+    res.json({ thread, messages: messages.slice(-150), unreadCount });
+  });
+
+  app.post('/api/support/messages', supportLimiter, requireUser, async (req: AuthedRequest, res) => {
+    const u = req.user!;
+    const text = cleanStr(req.body?.text, 1000);
+    if (!text) {
+      res.status(400).json({ error: 'اكتب رسالتك أولاً' });
+      return;
+    }
+
+    const thread = ensureSupportThread(u.id);
+    const now = nowIso();
+    const userMsg: SupportMessageRecord = {
+      id: makeId('smsg'),
+      userId: u.id,
+      sender: 'user',
+      text,
+      createdAt: now,
+      timeLabel: nowTimeArabic(),
+      readByUser: true,
+      readByAdmin: false
+    };
+    store.supportMessages.push(userMsg);
+    if (store.supportMessages.length > 5000) {
+      store.supportMessages = store.supportMessages.slice(-5000);
+    }
+    thread.updatedAt = now;
+    thread.lastMessageText = text.slice(0, 140);
+    thread.lastSender = 'user';
+    saveStore(store);
+
+    let aiReply: SupportMessageRecord | null = null;
+    let aiError: string | undefined;
+
+    if (!thread.aiPaused) {
+      const history = store.supportMessages.filter((m) => m.userId === u.id);
+      const aiResult = await generateSupportAiReply(u, history);
+      // Re-check in case admin replied/paused AI while waiting for Gemini response
+      const latestThread = ensureSupportThread(u.id);
+      if (aiResult.text && !latestThread.aiPaused) {
+        const replyTime = nowIso();
+        aiReply = {
+          id: makeId('smsg'),
+          userId: u.id,
+          sender: 'ai',
+          text: aiResult.text,
+          createdAt: replyTime,
+          timeLabel: nowTimeArabic(),
+          readByUser: true,
+          readByAdmin: true
+        };
+        store.supportMessages.push(aiReply);
+        latestThread.updatedAt = replyTime;
+        latestThread.lastMessageText = aiResult.text.slice(0, 140);
+        latestThread.lastSender = 'ai';
+        saveStore(store);
+      } else if (aiResult.error && !latestThread.aiPaused) {
+        aiError = aiResult.error;
+      }
+    }
+
+    const updatedMessages = store.supportMessages.filter((m) => m.userId === u.id).slice(-150);
+    res.status(201).json({
+      thread: store.supportThreads[u.id] ?? thread,
+      messages: updatedMessages,
+      aiReply,
+      aiError
+    });
   });
 
   // ---------- Admin Setup & Login ----------
@@ -1040,6 +1260,10 @@ async function startServer() {
         .toFixed(2)
     );
 
+    const supportUnreadCount = store.supportMessages.filter(
+      (m) => m.sender === 'user' && !m.readByAdmin && Boolean(store.users[m.userId])
+    ).length;
+
     res.json({
       stats: {
         usersCount: users.length,
@@ -1047,12 +1271,16 @@ async function startServer() {
         bannedUsersCount: users.filter((u) => u.status === 'banned').length,
         pendingDepositsCount: pendingDeposits.length,
         pendingWithdrawsCount: pendingWithdraws.length,
+        supportUnreadCount,
         totalBalance,
         totalDeposits,
         totalWithdraws
       },
       users,
-      paymentRequests: store.paymentRequests.slice(0, 150),
+      paymentRequests: store.paymentRequests.slice(0, 150).map((r) => ({
+        ...r,
+        userStatus: store.users[r.userId]?.status ?? 'active'
+      })),
       auditLogs: store.auditLogs.slice(0, 60),
       settings: store.settings
     });
@@ -1075,6 +1303,7 @@ async function startServer() {
       return;
     }
     const note = cleanStr(req.body?.note, 160);
+    const shouldUnban = Boolean(req.body?.unban);
     item.status = 'completed';
     item.resolvedAt = nowIso();
     if (note) item.adminNote = note;
@@ -1082,6 +1311,10 @@ async function startServer() {
     const existingTx = store.transactions.find((t) => t.requestId === item.id);
     if (item.kind === 'deposit') {
       user.balance = Number((user.balance + item.amount).toFixed(2));
+      const wasBanned = user.status === 'banned';
+      if (shouldUnban && wasBanned) {
+        user.status = 'active';
+      }
       if (existingTx) {
         existingTx.status = 'completed';
         existingTx.title = `تم إيداع ${item.amount} ج.م (${item.methodName})`;
@@ -1102,14 +1335,21 @@ async function startServer() {
       store.notifications.unshift({
         id: makeId('notif'),
         userId: user.id,
-        title: `تم إيداع ${item.amount} ج.م`,
-        body: `تمت الموافقة على طلب الإيداع وتم إضافة ${item.amount} ج.م إلى رصيدك عبر ${item.methodName}.`,
+        title: `تم الإيداع (${item.amount} ج.م)`,
+        body:
+          shouldUnban && wasBanned
+            ? `تم الإيداع بنجاح وإضافة ${item.amount} ج.م إلى رصيدك عبر ${item.methodName}، وتم فك الحظر عن حسابك.`
+            : `تم الإيداع بنجاح وإضافة ${item.amount} ج.م إلى رصيدك عبر ${item.methodName}.`,
         timeLabel: nowTimeArabic(),
         dateGroup: 'اليوم',
         read: false,
         type: 'wallet'
       });
-      addAudit('قبول إيداع', user.id, `+${item.amount} ج.م عبر ${item.methodName}`);
+      addAudit(
+        shouldUnban && wasBanned ? 'قبول إيداع وفك حظر' : 'قبول إيداع',
+        user.id,
+        `+${item.amount} ج.م عبر ${item.methodName}`
+      );
     } else {
       // Withdraw amount was already held on request creation; approval finalizes it
       if (existingTx) {
@@ -1279,10 +1519,12 @@ async function startServer() {
     store.notifications.unshift({
       id: makeId('notif'),
       userId: user.id,
-      title: diff >= 0 ? 'تم شحن حسابك' : 'تحديث على رصيدك',
+      title: diff > 0 ? `تم الإيداع (${Math.abs(diff)} ج.م)` : 'تحديث على رصيدك',
       body: reason
-        ? `${diff >= 0 ? 'تمت إضافة' : 'تم خصم'} ${Math.abs(diff)} ج.م — ${reason}`
-        : `رصيدك الحالي أصبح ${user.balance} ج.م.`,
+        ? `${diff >= 0 ? 'تم إيداع' : 'تم خصم'} ${Math.abs(diff)} ج.م — ${reason}`
+        : diff > 0
+          ? `تم إيداع ${Math.abs(diff)} ج.م في حسابك، ورصيدك الحالي أصبح ${user.balance} ج.م.`
+          : `رصيدك الحالي أصبح ${user.balance} ج.م.`,
       timeLabel: nowTimeArabic(),
       dateGroup: 'اليوم',
       read: false,
@@ -1317,9 +1559,34 @@ async function startServer() {
       if (VALID_VIP.has(v)) user.vipLevel = v;
     }
     if (req.body?.status === 'active' || req.body?.status === 'banned') {
+      const prevStatus = user.status;
       user.status = req.body.status;
-      if (req.body.status === 'banned') {
-        user.tokenVersion += 1;
+      if (prevStatus !== req.body.status) {
+        if (req.body.status === 'banned') {
+          store.notifications.unshift({
+            id: makeId('notif'),
+            userId: user.id,
+            title: 'تم حظر حسابك مؤقتاً',
+            body: 'لا يمكنك اللعب أو تقديم طلبات السحب حالياً. يجب عمل طلب إيداع جديد وموافقة الإدارة لإعادة التفعيل.',
+            timeLabel: nowTimeArabic(),
+            dateGroup: 'اليوم',
+            read: false,
+            type: 'security'
+          });
+          addAudit('حظر حساب', user.id, `تم حظر ${user.name} (منع اللعب والسحب حتى إيداع جديد)`);
+        } else {
+          store.notifications.unshift({
+            id: makeId('notif'),
+            userId: user.id,
+            title: 'تم فك الحظر عن حسابك',
+            body: 'تمت إعادة تفعيل حسابك بنجاح، يمكنك الآن اللعب والسحب بشكل طبيعي.',
+            timeLabel: nowTimeArabic(),
+            dateGroup: 'اليوم',
+            read: false,
+            type: 'security'
+          });
+          addAudit('فك حظر حساب', user.id, `تم فك الحظر عن ${user.name}`);
+        }
       }
     }
     if (req.body?.newPassword !== undefined) {
@@ -1348,16 +1615,153 @@ async function startServer() {
       return;
     }
     delete store.users[userId];
+    delete store.supportThreads[userId];
+    store.supportMessages = store.supportMessages.filter((m) => m.userId !== userId);
     store.notifications = store.notifications.filter((n) => n.userId !== userId);
     addAudit('حذف حساب', userId, `تم حذف الحساب (${user.name})`);
     saveStore(store);
     res.json({ ok: true });
   });
 
+  // ---------- Admin Per-User Support Inbox ----------
+  app.get('/api/admin/support/threads', adminApiLimiter, requireAdmin, (_req, res) => {
+    const threads = Object.values(store.supportThreads)
+      .filter((t) => Boolean(store.users[t.userId]))
+      .map((t) => {
+        const u = store.users[t.userId];
+        const unreadCount = store.supportMessages.filter(
+          (m) => m.userId === t.userId && m.sender === 'user' && !m.readByAdmin
+        ).length;
+        return {
+          ...t,
+          user: sanitizeUser(u),
+          unreadCount
+        };
+      })
+      .sort((a, b) => {
+        if ((b.unreadCount > 0 ? 1 : 0) !== (a.unreadCount > 0 ? 1 : 0)) {
+          return b.unreadCount > 0 ? 1 : -1;
+        }
+        return a.updatedAt < b.updatedAt ? 1 : -1;
+      });
+    res.json({ threads });
+  });
+
+  app.get('/api/admin/support/threads/:userId', adminApiLimiter, requireAdmin, (req, res) => {
+    const userId = cleanStr(req.params.userId, 40);
+    const user = store.users[userId];
+    if (!user) {
+      res.status(404).json({ error: 'المستخدم غير موجود' });
+      return;
+    }
+    let changed = false;
+    const messages = store.supportMessages.filter((m) => m.userId === userId);
+    for (const m of messages) {
+      if (m.sender === 'user' && !m.readByAdmin) {
+        m.readByAdmin = true;
+        changed = true;
+      }
+    }
+    if (changed) saveStore(store);
+    const thread = store.supportThreads[userId] ?? {
+      userId,
+      aiPaused: false,
+      updatedAt: '',
+      lastMessageText: '',
+      lastSender: 'user' as const
+    };
+    res.json({
+      user: sanitizeUser(user),
+      thread,
+      messages: messages.slice(-200)
+    });
+  });
+
+  app.post('/api/admin/support/threads/:userId/reply', adminApiLimiter, requireAdmin, (req, res) => {
+    const userId = cleanStr(req.params.userId, 40);
+    const user = store.users[userId];
+    if (!user) {
+      res.status(404).json({ error: 'المستخدم غير موجود' });
+      return;
+    }
+    const text = cleanStr(req.body?.text, 1000);
+    if (!text) {
+      res.status(400).json({ error: 'اكتب نص الرد أولاً' });
+      return;
+    }
+
+    const thread = ensureSupportThread(userId);
+    const now = nowIso();
+    const adminMsg: SupportMessageRecord = {
+      id: makeId('smsg'),
+      userId,
+      sender: 'admin',
+      text,
+      createdAt: now,
+      timeLabel: nowTimeArabic(),
+      readByUser: false,
+      readByAdmin: true
+    };
+    store.supportMessages.push(adminMsg);
+    if (store.supportMessages.length > 5000) {
+      store.supportMessages = store.supportMessages.slice(-5000);
+    }
+    // Pause AI automatically for THIS user once admin replies directly
+    thread.aiPaused = true;
+    thread.updatedAt = now;
+    thread.lastMessageText = text.slice(0, 140);
+    thread.lastSender = 'admin';
+
+    store.notifications.unshift({
+      id: makeId('notif'),
+      userId,
+      title: 'رد جديد من الدعم الفني',
+      body: text.slice(0, 120),
+      timeLabel: nowTimeArabic(),
+      dateGroup: 'اليوم',
+      read: false,
+      type: 'security'
+    });
+    addAudit('رد دعم فني', userId, text.slice(0, 80));
+    saveStore(store);
+
+    const messages = store.supportMessages.filter((m) => m.userId === userId).slice(-200);
+    res.status(201).json({
+      user: sanitizeUser(user),
+      thread,
+      messages,
+      reply: adminMsg
+    });
+  });
+
+  app.patch('/api/admin/support/threads/:userId/mode', adminApiLimiter, requireAdmin, (req, res) => {
+    const userId = cleanStr(req.params.userId, 40);
+    const user = store.users[userId];
+    if (!user) {
+      res.status(404).json({ error: 'المستخدم غير موجود' });
+      return;
+    }
+    const thread = ensureSupportThread(userId);
+    thread.aiPaused = Boolean(req.body?.aiPaused);
+    if (!thread.updatedAt) thread.updatedAt = nowIso();
+    addAudit(
+      thread.aiPaused ? 'إيقاف AI للدعم' : 'تفعيل AI للدعم',
+      userId,
+      thread.aiPaused ? 'تحويل المحادثة للرد البشري فقط' : 'إعادة تفعيل المساعد الذكي'
+    );
+    saveStore(store);
+    res.json({ thread });
+  });
+
   app.post('/api/admin/notifications', adminApiLimiter, requireAdmin, (req, res) => {
     const title = cleanStr(req.body?.title, 80);
     const body = cleanStr(req.body?.body, 300);
     const targetUserId = cleanStr(req.body?.userId, 40);
+    const rawType = cleanStr(req.body?.type, 20);
+    const notifType: NotificationRecord['type'] =
+      rawType === 'wallet' || rawType === 'game' || rawType === 'welcome' || rawType === 'security'
+        ? rawType
+        : 'security';
     if (!title || !body) {
       res.status(400).json({ error: 'أدخل عنواناً ونص الإشعار' });
       return;
@@ -1380,7 +1784,7 @@ async function startServer() {
         timeLabel: nowTimeArabic(),
         dateGroup: 'اليوم',
         read: false,
-        type: 'security'
+        type: notifType
       });
     }
     addAudit('إرسال إشعار', targetUserId || 'الجميع', title);

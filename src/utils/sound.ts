@@ -54,5 +54,9 @@ export const sfx = {
   cashout: () => {
     playTone(698.46, 0.08, 'sine', 0.055);
     setTimeout(() => playTone(1046.5, 0.18, 'sine', 0.06), 60);
+  },
+  notify: () => {
+    playTone(659.25, 0.08, 'sine', 0.05);
+    setTimeout(() => playTone(880, 0.14, 'sine', 0.055), 85);
   }
 };

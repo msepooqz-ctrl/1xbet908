@@ -664,6 +664,237 @@ tbody tr:last-child td {
   }
 }
 
+/* Support Chat Split Inbox */
+.support-layout {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 16px;
+  min-height: 68dvh;
+}
+
+.support-list-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 76dvh;
+}
+
+.support-new-row {
+  display: grid;
+  gap: 6px;
+}
+
+.support-new-row select {
+  width: 100%;
+  background: var(--surface-alt);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  padding: 8px 10px;
+  outline: none;
+}
+
+.thread-list {
+  display: grid;
+  gap: 6px;
+  overflow-y: auto;
+  padding-inline-end: 2px;
+}
+
+.thread-item {
+  width: 100%;
+  text-align: right;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+  display: grid;
+  gap: 4px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.thread-item:hover {
+  border-color: var(--border-strong);
+}
+
+.thread-item.is-active {
+  border-color: var(--accent);
+  background: rgba(30, 128, 224, 0.14);
+}
+
+.thread-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.thread-name {
+  font-weight: 700;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thread-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.thread-preview {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thread-mode-ai { color: #60a5fa; font-weight: 700; }
+.thread-mode-human { color: #4ade80; font-weight: 700; }
+
+.chat-pane {
+  display: flex;
+  flex-direction: column;
+  max-height: 76dvh;
+  min-height: 460px;
+}
+
+.chat-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.chat-head-info {
+  display: grid;
+  gap: 2px;
+}
+
+.chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 6px 2px 12px;
+}
+
+.msg-wrap {
+  display: flex;
+  flex-direction: column;
+  max-width: 82%;
+}
+
+.msg-wrap.is-user {
+  align-self: flex-start;
+  align-items: flex-start;
+}
+
+.msg-wrap.is-ai,
+.msg-wrap.is-admin {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.msg-sender {
+  font-size: 10px;
+  font-weight: 700;
+  margin-bottom: 3px;
+  color: var(--muted);
+}
+
+.msg-sender.is-ai { color: #60a5fa; }
+.msg-sender.is-admin { color: #4ade80; }
+
+.msg-bubble {
+  padding: 9px 13px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  border: 1px solid var(--border);
+}
+
+.msg-bubble.is-user {
+  background: var(--surface-alt);
+  color: var(--text);
+}
+
+.msg-bubble.is-ai {
+  background: rgba(30, 128, 224, 0.16);
+  border-color: rgba(59, 130, 246, 0.4);
+  color: var(--text);
+}
+
+.msg-bubble.is-admin {
+  background: rgba(34, 197, 94, 0.16);
+  border-color: rgba(34, 197, 94, 0.45);
+  color: var(--text);
+}
+
+.msg-time {
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+.chat-composer {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.chat-composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.chat-composer textarea {
+  flex: 1;
+  min-height: 46px;
+  max-height: 120px;
+  resize: vertical;
+  background: var(--surface-alt);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  padding: 9px 12px;
+  outline: none;
+}
+
+.chat-composer textarea:focus {
+  border-color: var(--accent);
+}
+
+@media (max-width: 960px) {
+  .support-layout {
+    grid-template-columns: 1fr;
+  }
+  .support-list-panel {
+    max-height: 290px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition-duration: 1ms !important;

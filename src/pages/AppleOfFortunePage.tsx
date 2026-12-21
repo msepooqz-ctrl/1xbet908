@@ -52,7 +52,7 @@ function generateBoard(): CellState[][] {
 }
 
 export const AppleOfFortunePage: React.FC = () => {
-  const { balance, adjustBalance, pushToast, navigate, soundEnabled, toggleSound, formatEGP } = useApp();
+  const { balance, user, adjustBalance, pushToast, navigate, soundEnabled, toggleSound, formatEGP } = useApp();
   const [board, setBoard] = useState<CellState[][]>(() => generateBoard());
   const [phase, setPhase] = useState<GamePhase>('idle');
   const [activeRow, setActiveRow] = useState(0);
@@ -129,6 +129,13 @@ export const AppleOfFortunePage: React.FC = () => {
 
   const startRound = (overrideStake?: number) => {
     setErrorMsg('');
+    if (user.status === 'banned') {
+      const msg = 'حسابك محظور حالياً — يجب عمل طلب إيداع جديد وموافقة الإدارة قبل اللعب';
+      setErrorMsg(msg);
+      pushToast('الحساب محظور', msg, 'error');
+      navigate('/deposit');
+      return;
+    }
     if (balance < MIN_STAKE) {
       setErrorMsg('يجب عمل إيداع أولاً قبل اللعب');
       pushToast('يجب عمل إيداع أولاً قبل اللعب', 'أقل مبلغ للإيداع 400 ج.م', 'error');

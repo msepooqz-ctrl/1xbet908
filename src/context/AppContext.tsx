@@ -20,6 +20,7 @@ import {
   TransactionRecord,
   UserProfile
 } from '../types';
+import { sfx } from '../utils/sound';
 
 const SOUND_PREF_KEY = 'xbet_sound_pref_v1';
 
@@ -32,6 +33,7 @@ const VALID_ROUTES: AppRoute[] = [
   '/withdraw',
   '/wallet',
   '/notifications',
+  '/support',
   '/settings'
 ];
 
@@ -115,6 +117,7 @@ interface ServerUserPayload {
   paymentRequests?: PaymentRequest[];
   transactions?: TransactionRecord[];
   notifications?: NotificationItem[];
+  supportUnreadCount?: number;
   crashHistory?: CrashRoundHistory[];
   settings?: PlatformSettings;
 }
@@ -137,6 +140,7 @@ interface AppContextValue {
   paymentRequests: PaymentRequest[];
   notifications: NotificationItem[];
   unreadCount: number;
+  supportUnreadCount: number;
   crashHistory: CrashRoundHistory[];
   settings: PlatformSettings;
   hasCompletedDeposit: boolean;
@@ -148,6 +152,10 @@ interface AppContextValue {
   adjustBalance: (delta: number, tx?: Omit<TransactionRecord, 'id' | 'createdAt'>) => void;
   recordCrashRound: (round: Omit<CrashRoundHistory, 'id' | 'timeLabel'>) => void;
   refreshAccount: () => Promise<void>;
+  apiAuthFetch: <T,>(
+    path: string,
+    init?: RequestInit
+  ) => Promise<{ ok: boolean; status: number; data: T }>;
   submitDeposit: (
     methodId: PaymentMethodId,
     methodName: string,
@@ -214,6 +222,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
   const [paymentRequests, setPaymentRequests] = useState<PaymentRequest[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [supportUnreadCount, setSupportUnreadCount] = useState(0);
   const [crashHistory, setCrashHistory] = useState<CrashRoundHistory[]>(DEFAULT_CRASH_HISTORY);
   const [settings, setSettings] = useState<PlatformSettings>(DEFAULT_SETTINGS);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(readSoundPref);
@@ -242,13 +251,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  const soundEnabledRef = useRef(soundEnabled);
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
+
   const pushToast = useCallback(
-    (title: string, description?: string, tone: ToastItem['tone'] = 'info') => {
+    (title: string, description?: string, tone: ToastItem['tone'] = 'info', durationMs = 3400) => {
       const id = createId('toast');
       setToasts((prev) => [{ id, title, description, tone }, ...prev].slice(0, 3));
       window.setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 3400);
+      }, durationMs);
     },
     []
   );
@@ -288,21 +302,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const unseen = data.notifications.filter(
             (n) => !n.read && !seenNotifIdsRef.current.has(n.id)
           );
-          unseen.slice(0, 2).reverse().forEach((n) => {
-            const tone: ToastItem['tone'] = n.title.includes('تم رفض')
-              ? 'error'
-              : n.title.includes('تم إيداع') ||
-                  n.title.includes('تم قبول') ||
-                  n.title.includes('تم شحن')
-                ? 'success'
-                : 'info';
-            pushToast(n.title, n.body, tone);
+          if (unseen.length > 0 && soundEnabledRef.current) {
+            sfx.notify();
+          }
+          unseen.slice(0, 3).reverse().forEach((n) => {
+            const tone: ToastItem['tone'] =
+              n.title.includes('تم رفض') || n.title.includes('حظر حسابك')
+                ? 'error'
+                : n.title.includes('تم الإيداع') ||
+                    n.title.includes('تم إيداع') ||
+                    n.title.includes('تم قبول') ||
+                    n.title.includes('تم شحن') ||
+                    n.title.includes('تم فك الحظر')
+                  ? 'success'
+                  : 'info';
+            pushToast(n.title, n.body, tone, 6000);
           });
           data.notifications.forEach((n) => seenNotifIdsRef.current.add(n.id));
         } else {
           data.notifications.forEach((n) => seenNotifIdsRef.current.add(n.id));
         }
         setNotifications(data.notifications);
+      }
+      if (typeof data.supportUnreadCount === 'number' && Number.isFinite(data.supportUnreadCount)) {
+        setSupportUnreadCount(Math.max(0, data.supportUnreadCount));
       }
       if (Array.isArray(data.crashHistory) && data.crashHistory.length > 0) {
         setCrashHistory(data.crashHistory);
@@ -381,6 +404,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setTransactions([]);
       setPaymentRequests([]);
       setNotifications([]);
+      setSupportUnreadCount(0);
       if (message) {
         pushToast(message, undefined, 'error');
       }
@@ -412,7 +436,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
       if (res.ok) {
         applyServerPayload(res.data, { notifyNew: true });
-      } else if (res.status === 401 || res.status === 403) {
+      } else if (res.status === 401) {
         forceLogout(res.data.error || 'انتهت الجلسة، يرجى تسجيل الدخول مجدداً');
       }
     } catch {
@@ -420,14 +444,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [apiFetch, applyServerPayload, forceLogout]);
 
-  // Live sync every 5 seconds while authenticated so admin charges / approvals reflect automatically
+  // Live sync every 3 seconds while authenticated so admin notifications, charges, and ban/unban decisions reflect promptly
   useEffect(() => {
     if (!isAuthenticated || !tokenRef.current) return;
     const id = window.setInterval(() => {
       if (!document.hidden) {
         void refreshAccount();
       }
-    }, 5000);
+    }, 3000);
     return () => window.clearInterval(id);
   }, [isAuthenticated, refreshAccount]);
 
@@ -504,10 +528,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         .then((res) => {
           if (res.ok && typeof res.data.balance === 'number') {
             setBalance(res.data.balance);
-          } else if (res.status === 401 || res.status === 403) {
+          } else if (res.status === 401) {
             forceLogout(res.data.error);
           } else if (!res.ok) {
-            pushToast(res.data.error || 'تعذر تحديث الرصيد', undefined, 'error');
+            pushToast(res.data.error || 'تعذر تحديث الرصيد', undefined, 'error', 5000);
             void refreshAccount();
           }
         })
@@ -574,18 +598,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }
         );
         if (!res.ok) {
-          if (res.status === 401 || res.status === 403) {
+          if (res.status === 401) {
             forceLogout(res.data.error);
           } else {
-            pushToast(res.data.error || 'تعذر إرسال طلب الإيداع', undefined, 'error');
+            pushToast(res.data.error || 'تعذر إرسال طلب الإيداع', undefined, 'error', 5000);
           }
           return false;
         }
         applyServerPayload(res.data, { notifyNew: false });
         pushToast(
-          'تم إنشاء طلب الإيداع',
-          'لن يُضاف المبلغ إلا بعد موافقة الإدارة، وسيصلك إشعار عند القبول أو الرفض.',
-          'success'
+          'قيد المراجعة — طلب إيداع',
+          'بانتظار موافقة الإدارة، وسيصلك إشعار «تم الإيداع» بمجرد وصول الفلوس لحسابك.',
+          'info',
+          5000
         );
         return true;
       } catch {
@@ -620,18 +645,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }
         );
         if (!res.ok) {
-          if (res.status === 401 || res.status === 403) {
+          if (res.status === 401) {
             forceLogout(res.data.error);
           } else {
-            pushToast(res.data.error || 'تعذر إرسال طلب السحب', undefined, 'error');
+            pushToast(res.data.error || 'تعذر إرسال طلب السحب', undefined, 'error', 5000);
           }
           return false;
         }
-        applyServerPayload(res.data);
+        applyServerPayload(res.data, { notifyNew: false });
         pushToast(
-          'تم إرسال طلب السحب للمراجعة',
-          'سيُخصم المبلغ عند القبول أو يُرجع لحسابك عند الرفض',
-          'success'
+          'قيد المراجعة — طلب سحب',
+          'بانتظار موافقة الإدارة من لوحة التحكم، وعند الرفض يُرجع الرصيد تلقائياً.',
+          'info',
+          5000
         );
         return true;
       } catch {
@@ -831,6 +857,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setTransactions([]);
     setPaymentRequests([]);
     setNotifications([]);
+    setSupportUnreadCount(0);
     pushToast('تم تسجيل الخروج', undefined, 'info');
     navigate('/auth');
   }, [navigate, pushToast]);
@@ -864,6 +891,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       paymentRequests,
       notifications,
       unreadCount,
+      supportUnreadCount,
       crashHistory,
       settings,
       hasCompletedDeposit,
@@ -875,6 +903,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       adjustBalance,
       recordCrashRound,
       refreshAccount,
+      apiAuthFetch: apiFetch,
       submitDeposit,
       submitWithdraw,
       markAllNotificationsRead,
@@ -903,6 +932,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       paymentRequests,
       notifications,
       unreadCount,
+      supportUnreadCount,
       crashHistory,
       settings,
       hasCompletedDeposit,
@@ -913,6 +943,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       adjustBalance,
       recordCrashRound,
       refreshAccount,
+      apiFetch,
       submitDeposit,
       submitWithdraw,
       markAllNotificationsRead,

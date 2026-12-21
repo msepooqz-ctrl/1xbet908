@@ -35,7 +35,7 @@ export const ToastHost: React.FC = () => {
             <div className="min-w-0 flex-1 text-start">
               <div className="text-[13px] font-bold leading-snug">{toast.title}</div>
               {toast.description && (
-                <div className="text-[11.5px] text-white/75 truncate">{toast.description}</div>
+                <div className="text-[11.5px] leading-relaxed text-white/80 line-clamp-3">{toast.description}</div>
               )}
             </div>
             <button

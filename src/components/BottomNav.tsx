@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowDownToLine, ArrowUpFromLine, Gamepad2, Settings } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, Gamepad2, Headphones, Settings } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { AppRoute } from '../types';
 
@@ -7,11 +7,12 @@ const NAV_ITEMS: { route: AppRoute; label: string; icon: React.ComponentType<{ c
   { route: '/', label: 'الرئيسية', icon: Gamepad2 },
   { route: '/deposit', label: 'إيداع', icon: ArrowDownToLine },
   { route: '/withdraw', label: 'سحب', icon: ArrowUpFromLine },
+  { route: '/support', label: 'الدعم', icon: Headphones },
   { route: '/settings', label: 'الإعدادات', icon: Settings }
 ];
 
 export const BottomNav: React.FC = () => {
-  const { route, navigate } = useApp();
+  const { route, navigate, supportUnreadCount } = useApp();
 
   return (
     <nav
@@ -22,17 +23,25 @@ export const BottomNav: React.FC = () => {
       <div className="mx-auto flex max-w-2xl items-stretch">
         {NAV_ITEMS.map(({ route: itemRoute, label, icon: Icon }) => {
           const active = route === itemRoute;
+          const showBadge = itemRoute === '/support' && supportUnreadCount > 0;
           return (
             <button
               key={itemRoute}
               type="button"
               aria-current={active ? 'page' : undefined}
               onClick={() => navigate(itemRoute)}
-              className={`flex min-w-0 flex-1 flex-col items-center gap-1 px-1 pb-2.5 pt-2.5 text-[11px] font-bold transition-colors cursor-pointer ${
+              className={`relative flex min-w-0 flex-1 flex-col items-center gap-1 px-1 pb-2.5 pt-2.5 text-[10.5px] font-bold transition-colors cursor-pointer ${
                 active ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              <Icon className="h-6 w-6 shrink-0" strokeWidth={active ? 2.5 : 2} />
+              <span className="relative inline-flex">
+                <Icon className="h-5 w-5 shrink-0" strokeWidth={active ? 2.5 : 2} />
+                {showBadge && (
+                  <span className="absolute -end-2 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-extrabold text-white">
+                    {supportUnreadCount > 9 ? '9+' : supportUnreadCount}
+                  </span>
+                )}
+              </span>
               <span className="whitespace-nowrap leading-tight">{label}</span>
             </button>
           );
